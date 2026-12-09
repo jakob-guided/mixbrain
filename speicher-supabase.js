@@ -25,10 +25,10 @@
 
   function überlagerung(inhalt){
     const d = document.createElement('div');
-    d.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;'
+    d.style.cssText = 'position:fixed;inset:0;z-index:99999;box-sizing:border-box;display:flex;align-items:center;'
       + 'justify-content:center;background:#141416;color:#f4f4f6;'
       + 'font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:24px';
-    d.innerHTML = '<div style="max-width:420px;width:100%;text-align:center">' + inhalt + '</div>';
+    d.innerHTML = '<div style="max-width:420px;width:100%;box-sizing:border-box;text-align:center">' + inhalt + '</div>';
     document.body.appendChild(d);
     return d;
   }
@@ -51,16 +51,20 @@
     const { data } = await sb.auth.getSession();
     if (data && data.session) return data.session;
 
-    const knopfStil = 'width:100%;padding:12px 14px;border-radius:10px;font:inherit;cursor:pointer';
+    // box-sizing gehoert hier ausdruecklich hin: die Anmeldemaske wird in die
+    // Seite injiziert, bevor deren eigene Regeln greifen - ohne das zaehlt
+    // Polsterung zur Breite dazu und die Felder laufen am iPhone rechts raus.
+    const feldStil = 'box-sizing:border-box;width:100%;padding:12px 14px;border-radius:10px;'
+      + 'border:1px solid #35353c;background:#1d1d20;color:inherit;font:inherit';
+    const knopfStil = 'box-sizing:border-box;width:100%;padding:12px 14px;border-radius:10px;'
+      + 'font:inherit;cursor:pointer';
     const box = überlagerung(
       '<h1 style="font-size:22px;margin:0 0 6px">Mixbrain</h1>'
       + '<p style="color:#9a9aa2;margin:0 0 20px">Damit Mac und iPhone dasselbe Brain sehen.</p>'
       + '<input id="mbMail" type="email" inputmode="email" autocomplete="email" placeholder="deine E-Mail"'
-      + ' style="width:100%;padding:12px 14px;border-radius:10px;border:1px solid #35353c;'
-      + 'background:#1d1d20;color:inherit;font:inherit;margin-bottom:8px">'
+      + ' style="' + feldStil + ';margin-bottom:8px">'
       + '<input id="mbPass" type="password" autocomplete="current-password" placeholder="Passwort"'
-      + ' style="width:100%;padding:12px 14px;border-radius:10px;border:1px solid #35353c;'
-      + 'background:#1d1d20;color:inherit;font:inherit;margin-bottom:10px">'
+      + ' style="' + feldStil + ';margin-bottom:10px">'
       + '<button id="mbGo" style="' + knopfStil + ';border:0;background:#5b6cff;color:#fff;'
       + 'font-weight:600;margin-bottom:8px">Anmelden</button>'
       + '<button id="mbNeu" style="' + knopfStil + ';border:1px solid #35353c;background:transparent;'
