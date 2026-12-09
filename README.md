@@ -44,6 +44,18 @@ Einrichten, einmalig:
 Fehlt die Konfiguration, läuft die Seite weiter – dann aber auf dem Speicher
 des jeweiligen Browsers, also pro Gerät getrennt.
 
+## Am Handy
+
+Bis 760 px gelten eigene Regeln: die vier Ansichten (Mixen, Raster, Netz,
+Liste) liegen als eigene Zeile über die volle Breite – das ist die
+Navigation. Der „Überblick" rechts wird dort nicht dauerhaft angezeigt,
+sondern per Knopf umgeschaltet; vorher belegte er die untere Hälfte des
+Schirms. Wortmarke und der Rekordbox-Knopf fallen weg.
+
+Eingabefelder sind am Handy 16 px groß. Darunter zoomt iOS beim Antippen in
+die Seite hinein und kommt von allein nicht wieder heraus – das fühlt sich
+an, als wäre das Layout kaputt, ist aber nur diese eine Zahl.
+
 ## Der Knopf
 
 Der Rekordbox-Abgleich läuft über ein Programm auf dem Mac (`../rekordbox-button`).
