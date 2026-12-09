@@ -10,6 +10,6 @@
  * Datenbank von Claude selbst.
  */
 window.MIXBRAIN_SUPABASE = {
-  url: '',   // https://<projekt>.supabase.co
-  key: ''    // der anon / publishable key
+  url: 'https://bqiggdmojjjrqedgsrgo.supabase.co',
+  key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJxaWdnZG1vampqcnFlZGdzcmdvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY4NDcwNjQsImV4cCI6MjExMjQyMzA2NH0.3qXgjT9sMFP2fDA0LVbN2GTwiCrauvDidCk_O-ikDZU'
 };
