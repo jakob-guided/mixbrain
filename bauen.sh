@@ -34,6 +34,9 @@ kopf = '''<!DOCTYPE html>
 <meta name="apple-mobile-web-app-title" content="Mixbrain">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
+<!-- Der Datenspeicher muss stehen, bevor die Seite unten boot() ruft. -->
+<script src="konfig.js"></script>
+<script src="speicher-supabase.js"></script>
 </head>
 <body>
 '''

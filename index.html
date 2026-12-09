@@ -14,6 +14,9 @@
 <meta name="apple-mobile-web-app-title" content="Mixbrain">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
+<!-- Der Datenspeicher muss stehen, bevor die Seite unten boot() ruft. -->
+<script src="konfig.js"></script>
+<script src="speicher-supabase.js"></script>
 </head>
 <body>
 <style>
@@ -803,6 +806,14 @@ function explainErr(e){
 async function boot(){
   let db = null;
   try { db = window.claude && window.claude.use ? await window.claude.use('db') : null; } catch { db = null; }
+  // Außerhalb des Artifacts – also als eigene Seite auf dem Mac und dem
+  // iPhone – gibt es `claude.use` nicht. Dann springt der Supabase-Speicher
+  // ein: dieselbe Schnittstelle, anderer Unterbau, damit unten nichts
+  // auseinanderläuft. Fehlt auch der, bleibt es beim Browser-Speicher.
+  if (!db && window.mixbrainSpeicher){
+    try { db = await window.mixbrainSpeicher(); }
+    catch (e){ console.warn('Speicher ging nicht', e); db = null; }
+  }
   if (db){
     DB = db; MODE = 'db'; umg.speicher = 'db';
     let gotS = false, gotT = false;
