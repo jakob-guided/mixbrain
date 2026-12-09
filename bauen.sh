@@ -33,10 +33,16 @@ kopf = '''<!DOCTYPE html>
 <meta name="description" content="Jakobs DJ-Brain: Songs, Übergänge, Sets.">
 <link rel="manifest" href="manifest.webmanifest?v=STEMPEL">
 <meta name="theme-color" content="#1d1d1f">
-<!-- Ohne diese drei startet iOS die Seite vom Home-Bildschirm in Safari mit
-     Adressleiste statt im Vollbild. -->
+<!-- Ohne diese startet iOS die Seite vom Home-Bildschirm in Safari mit
+     Adressleiste statt im Vollbild.
+     "black" statt "black-translucent": bei translucent schiebt iOS die Seite
+     UNTER die Statusleiste. Die Kopfzeile lag dadurch zu hoch, und Tipper
+     darauf gingen an die Statusleiste statt an die Knoepfe. Mit "black"
+     reserviert iOS den Platz selbst; die safe-area-Polsterung in der Seite
+     faengt ab, was dann noch bleibt (Home-Anzeige unten, Notch im Querformat). -->
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Mixbrain">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">

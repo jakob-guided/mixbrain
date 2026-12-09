@@ -5,18 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mixbrain</title>
 <meta name="description" content="Jakobs DJ-Brain: Songs, Übergänge, Sets.">
-<link rel="manifest" href="manifest.webmanifest?v=20261209-232543">
+<link rel="manifest" href="manifest.webmanifest?v=20261209-232849">
 <meta name="theme-color" content="#1d1d1f">
-<!-- Ohne diese drei startet iOS die Seite vom Home-Bildschirm in Safari mit
-     Adressleiste statt im Vollbild. -->
+<!-- Ohne diese startet iOS die Seite vom Home-Bildschirm in Safari mit
+     Adressleiste statt im Vollbild.
+     "black" statt "black-translucent": bei translucent schiebt iOS die Seite
+     UNTER die Statusleiste. Die Kopfzeile lag dadurch zu hoch, und Tipper
+     darauf gingen an die Statusleiste statt an die Knoepfe. Mit "black"
+     reserviert iOS den Platz selbst; die safe-area-Polsterung in der Seite
+     faengt ab, was dann noch bleibt (Home-Anzeige unten, Notch im Querformat). -->
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Mixbrain">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <!-- Der Datenspeicher muss stehen, bevor die Seite unten boot() ruft. -->
-<script src="konfig.js?v=20261209-232543"></script>
-<script src="speicher-supabase.js?v=20261209-232543"></script>
+<script src="konfig.js?v=20261209-232849"></script>
+<script src="speicher-supabase.js?v=20261209-232849"></script>
 </head>
 <body>
 <style>
@@ -83,6 +89,31 @@
   }
 
   html,body{height:100%}
+  /* Auf dem iPhone liegt die Seite im Vollbild UNTER der Statusleiste (Uhr,
+     Akku) - das ist gewollt, es sieht nach App aus. Nur muss die Seite dann
+     selbst Platz dafuer lassen. Ohne das hier rutscht die Kopfzeile unter die
+     Statusleiste: sie sieht zu hoch aus, und Tipper landen in der
+     Statusleiste statt auf den Knoepfen.
+     Am Rechner ist env(...) null, dort aendert sich dadurch nichts. */
+  body{
+    padding-top:env(safe-area-inset-top);
+    padding-bottom:env(safe-area-inset-bottom);
+    box-sizing:border-box;
+  }
+  /* Was eine Webseite von einer App unterscheidet, sind meist diese vier
+     Kleinigkeiten: der blaue Blitz beim Antippen, das Hineinzoomen bei
+     Doppeltipp, das Gummiband am Rand und das Markieren von Beschriftungen. */
+  body{
+    -webkit-tap-highlight-color:transparent;
+    overscroll-behavior:none;
+    -webkit-text-size-adjust:100%;
+  }
+  button, .btn, .seg button, summary, label, .mx-song, tr{
+    touch-action:manipulation;
+  }
+  button, .btn, .seg button, summary, .brand, th, .legend{
+    -webkit-user-select:none; user-select:none; -webkit-touch-callout:none;
+  }
   body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 var(--font);overflow:hidden;-webkit-font-smoothing:antialiased}
   button,input,select,textarea{font:inherit;color:inherit}
   :focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-radius:var(--r-s)}
@@ -779,7 +810,7 @@ const LS_KEY = 'mixbrain-v1';
 
 /* Stand dieser Seite. Setzt `stempeln.sh` beim Veröffentlichen; 'dev' heißt
    ungestempelt und schaltet die Selbstaktualisierung ab. */
-const SEITE = '20261209-232543';
+const SEITE = '20261209-232849';
 
 function loadLocal(){
   try {
