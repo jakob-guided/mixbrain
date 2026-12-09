@@ -531,6 +531,44 @@
     .fgrid{grid-template-columns:1fr}
     .facts{grid-template-columns:repeat(2,auto)}
   }
+  /* ---------- Handy ----------
+     Bis hierher war Mixbrain eine Seite fuer den Schreibtisch. Auf 390 px
+     blieb von der Flaeche fast nichts uebrig: vier Reihen Kopfzeile, und der
+     Ueberblick belegte als zweite Grid-Zeile dauerhaft die untere Haelfte.
+     Darum unten: Kopfzeile zusammenziehen, und der Ueberblick kommt nur noch
+     auf Knopfdruck - dann aber ganz, statt immer halb. */
+  .nur-schmal{display:none}
+  @media (max-width:760px){
+    .nur-schmal{display:inline-flex}
+
+    header{padding:8px 10px;gap:6px}
+    .brand{display:none}               /* das Symbol sagt schon, wo man ist */
+    #btnSync{display:none}             /* Rekordbox haengt am Rechner, nicht am Handy */
+    .spacer{display:none}
+
+    /* Die vier Ansichten sind die eigentliche Navigation: eigene Zeile,
+       volle Breite, Finger-tauglich. */
+    .seg.mode{flex:1 1 100%;padding:3px}
+    .seg.mode button{flex:1;padding:9px 4px}
+
+    .grp{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+    .grp > *{flex:0 0 auto}
+    input.field[type=search]{flex:1 1 100%;width:auto;min-width:0}
+    #layoutSel{flex:1 1 100%}
+
+    /* iOS zoomt beim Antippen in jedes Feld unter 16 px hinein und kommt von
+       allein nicht wieder heraus. Das ist der haeufigste Grund, warum sich
+       eine Seite am Handy "verrutscht" anfuehlt. */
+    input, select, textarea, .field{font-size:16px}
+    .btn{min-height:38px}
+    .seg button{min-height:34px}
+
+    main{grid-template-columns:1fr;grid-template-rows:1fr}
+    aside{display:none;border-top:0}
+    body.ueberblick-auf aside{display:flex}
+    body.ueberblick-auf #stage{display:none}
+  }
+
   @media (prefers-reduced-motion:reduce){ .n,.l{transition:none} }
   /* Punkt am Importieren-Knopf: grün, solange der Mixbrain-Knopf auf dem Rechner erreichbar ist */
   .bstatus{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:7px;vertical-align:1px;
@@ -578,6 +616,7 @@
       <button class="btn muted" id="btnKandidaten" hidden>Potenzielle Übergänge<span class="filter-badge" id="kandBadge"></span></button>
       <button class="btn line" id="btnSync" hidden>Aktualisieren</button>
       <button class="btn muted" id="btnImport"><span class="bstatus off" id="bruecke-punkt"></span>Importieren</button>
+      <button class="btn muted nur-schmal" id="btnUeberblick" aria-pressed="false">Überblick</button>
       <button class="btn primary" id="btnAddSong">Song hinzufügen</button>
     </div>
   </header>
@@ -4783,6 +4822,12 @@ for (const id of ['fMin','fMax']) document.getElementById(id).addEventListener('
   ui[id === 'fMin' ? 'min' : 'max'] = num(e.target.value); updFilterBadge(); rebuild(); renderPanel(); renderList(); renderGrid(); renderMix();
 });
 document.getElementById('btnAddSong').addEventListener('click', () => songDialog());
+// Ueberblick am Handy: umschalten statt dauerhaft die halbe Flaeche belegen.
+document.getElementById('btnUeberblick').addEventListener('click', e => {
+  const auf = document.body.classList.toggle('ueberblick-auf');
+  e.currentTarget.setAttribute('aria-pressed', auf ? 'true' : 'false');
+  e.currentTarget.textContent = auf ? 'Zurück' : 'Überblick';
+});
 document.getElementById('btnImport').addEventListener('click', () => importDialog());
 document.getElementById('btnSync').addEventListener('click', () => abgleichJetzt());
 document.getElementById('btnKandidaten').addEventListener('click', () => kandidatenDialog());
