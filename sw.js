@@ -5,15 +5,25 @@
  * bewusst NICHT zwischengespeichert – ein alter Stand, der sich als aktuell
  * ausgibt, wäre schlimmer als eine Seite, die ehrlich sagt, dass sie wartet.
  *
- * Für die Seite selbst gilt „erst das Netz": so landet eine neue Fassung
- * sofort, und nur wenn gar nichts geht, kommt die letzte aus dem Speicher.
+ * Für die Seite selbst gilt „erst das Netz". Und zwar wirklich das Netz:
+ * GitHub Pages schickt `cache-control: max-age=600` mit, also behält der
+ * Browser jede Datei zehn Minuten. Ein schlichtes fetch() fragt diesen
+ * Zwischenspeicher mit – „erst das Netz" holte dann doch nur den alten
+ * Stand, und auf dem iPhone klebte die alte Fassung fest. Darum `no-store`
+ * für die Rahmendateien: die kommen vom Server oder gar nicht.
  */
-const CACHE = 'mixbrain-rahmen-v1';
+const CACHE = 'mixbrain-rahmen-v2';
 const RAHMEN = ['./', './index.html', './manifest.webmanifest',
                 './icon-192.png', './icon-512.png'];
 
+const istRahmen = pfad => RAHMEN.some(p => pfad.endsWith(p.replace('./', '')))
+                       || pfad.endsWith('/mixbrain/') || pfad.endsWith('/');
+
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(RAHMEN)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE)
+    .then(c => c.addAll(RAHMEN.map(p => new Request(p, { cache: 'reload' }))))
+    .then(() => self.skipWaiting())
+    .catch(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -28,10 +38,11 @@ self.addEventListener('fetch', e => {
   // Nur die eigenen Dateien. Alles andere (Datenbank, Bilder von außen) geht
   // unangetastet ins Netz – sonst läge hier irgendwann fremder Kram herum.
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
+  const rahmen = istRahmen(u.pathname);
   e.respondWith((async () => {
     try {
-      const frisch = await fetch(e.request);
-      if (frisch && frisch.ok && RAHMEN.some(p => u.pathname.endsWith(p.replace('./', ''))))
+      const frisch = await fetch(e.request, rahmen ? { cache: 'no-store' } : undefined);
+      if (frisch && frisch.ok && rahmen)
         (await caches.open(CACHE)).put(e.request, frisch.clone());
       return frisch;
     } catch {

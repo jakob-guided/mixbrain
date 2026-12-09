@@ -10,9 +10,15 @@ set -e
 cd "$(dirname "$0")"
 
 python3 - <<'PY'
-import io, re
+import io, re, time
+
+# Jeder Bau bekommt eine Nummer. Sie haengt an den Datei-Adressen, damit
+# Browser und iPhone die neuen Dateien wirklich holen: GitHub Pages sagt
+# 'behalt das 10 Minuten', und ohne eigene Nummer klebt die alte Fassung.
+stempel = time.strftime('%Y%m%d-%H%M%S')
 
 roh = io.open('../mixbrain.html', encoding='utf-8').read()
+roh = re.sub(r"^const SEITE = '[^']*';", "const SEITE = '" + stempel + "';", roh, count=1, flags=re.M)
 
 # Die beiden Zeilen, die das Artifact selbst setzt, fliegen raus – sie stehen
 # gleich im richtigen <head> wieder drin.
@@ -25,7 +31,7 @@ kopf = '''<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mixbrain</title>
 <meta name="description" content="Jakobs DJ-Brain: Songs, Übergänge, Sets.">
-<link rel="manifest" href="manifest.webmanifest">
+<link rel="manifest" href="manifest.webmanifest?v=STEMPEL">
 <meta name="theme-color" content="#1d1d1f">
 <!-- Ohne diese drei startet iOS die Seite vom Home-Bildschirm in Safari mit
      Adressleiste statt im Vollbild. -->
@@ -35,8 +41,8 @@ kopf = '''<!DOCTYPE html>
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <!-- Der Datenspeicher muss stehen, bevor die Seite unten boot() ruft. -->
-<script src="konfig.js"></script>
-<script src="speicher-supabase.js"></script>
+<script src="konfig.js?v=STEMPEL"></script>
+<script src="speicher-supabase.js?v=STEMPEL"></script>
 </head>
 <body>
 '''
@@ -52,7 +58,7 @@ fuss = '''
 </html>
 '''
 
-io.open('index.html', 'w', encoding='utf-8').write(kopf + roh + fuss)
-stand = re.search(r"^const SEITE = '([^']*)';", roh, re.M)
-print('index.html gebaut, Stand', stand.group(1) if stand else '?')
+io.open('index.html', 'w', encoding='utf-8').write(
+    (kopf + roh + fuss).replace('STEMPEL', stempel))
+print('index.html gebaut, Stand', stempel)
 PY
