@@ -1,0 +1,55 @@
+#!/bin/sh
+# Baut die Web-Fassung von Mixbrain aus ../mixbrain.html.
+#
+# Eine Quelle, zwei Ziele: dieselbe Datei läuft als Claude-Artifact und – mit
+# einem richtigen HTML-Rahmen drumherum – als eigene Seite auf GitHub Pages.
+# Der Rahmen ist alles, was das Artifact selbst beisteuert und was eine Seite
+# zum Mitnehmen auf den Home-Bildschirm braucht: Viewport, Manifest, Symbole,
+# Service Worker.
+set -e
+cd "$(dirname "$0")"
+
+python3 - <<'PY'
+import io, re
+
+roh = io.open('../mixbrain.html', encoding='utf-8').read()
+
+# Die beiden Zeilen, die das Artifact selbst setzt, fliegen raus – sie stehen
+# gleich im richtigen <head> wieder drin.
+roh = re.sub(r'^<meta charset="utf-8">\n<title>[^<]*</title>\n', '', roh, count=1)
+
+kopf = '''<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mixbrain</title>
+<meta name="description" content="Jakobs DJ-Brain: Songs, Übergänge, Sets.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1d1d1f">
+<!-- Ohne diese drei startet iOS die Seite vom Home-Bildschirm in Safari mit
+     Adressleiste statt im Vollbild. -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Mixbrain">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+</head>
+<body>
+'''
+
+fuss = '''
+<script>
+  // Offline-Rahmen. Die Daten kommen weiter aus der Datenbank – der Worker
+  // sorgt nur dafür, dass die Seite selbst ohne Netz aufgeht.
+  if ('serviceWorker' in navigator)
+    addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+</script>
+</body>
+</html>
+'''
+
+io.open('index.html', 'w', encoding='utf-8').write(kopf + roh + fuss)
+stand = re.search(r"^const SEITE = '([^']*)';", roh, re.M)
+print('index.html gebaut, Stand', stand.group(1) if stand else '?')
+PY
