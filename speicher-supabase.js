@@ -33,41 +33,68 @@
     return d;
   }
 
+  // Warum Passwort und nicht der bequeme Anmeldelink: der Link aus der Mail
+  // öffnet sich im normalen Browser. Die Mac-App hat aber ihren eigenen
+  // Anmeldespeicher – sie bliebe danach abgemeldet. Ein Passwort gilt
+  // überall gleich: in der App, in Safari, auf dem iPhone.
+  function deutsch(e){
+    const t = (e && e.message || '').toLowerCase();
+    if (t.includes('invalid login')) return 'E-Mail oder Passwort stimmt nicht.';
+    if (t.includes('not confirmed')) return 'Bestätige zuerst die Mail, die du bekommen hast.';
+    if (t.includes('already registered')) return 'Das Konto gibt es schon – melde dich einfach an.';
+    if (t.includes('at least')) return 'Das Passwort ist zu kurz (mindestens 6 Zeichen).';
+    if (t.includes('rate limit') || t.includes('too many')) return 'Zu viele Versuche. Kurz warten.';
+    return 'Ging nicht: ' + (e && e.message || 'unbekannter Fehler');
+  }
+
   async function anmelden(sb){
     const { data } = await sb.auth.getSession();
     if (data && data.session) return data.session;
 
-    // Kein Nutzer: Anmeldemaske zeigen und NICHT auflösen. Die Seite bleibt
-    // stehen, bis der Link im Postfach angeklickt wurde – danach lädt sie neu
-    // und `getSession()` oben greift.
+    const knopfStil = 'width:100%;padding:12px 14px;border-radius:10px;font:inherit;cursor:pointer';
     const box = überlagerung(
       '<h1 style="font-size:22px;margin:0 0 6px">Mixbrain</h1>'
       + '<p style="color:#9a9aa2;margin:0 0 20px">Damit Mac und iPhone dasselbe Brain sehen.</p>'
       + '<input id="mbMail" type="email" inputmode="email" autocomplete="email" placeholder="deine E-Mail"'
       + ' style="width:100%;padding:12px 14px;border-radius:10px;border:1px solid #35353c;'
+      + 'background:#1d1d20;color:inherit;font:inherit;margin-bottom:8px">'
+      + '<input id="mbPass" type="password" autocomplete="current-password" placeholder="Passwort"'
+      + ' style="width:100%;padding:12px 14px;border-radius:10px;border:1px solid #35353c;'
       + 'background:#1d1d20;color:inherit;font:inherit;margin-bottom:10px">'
-      + '<button id="mbGo" style="width:100%;padding:12px 14px;border-radius:10px;border:0;'
-      + 'background:#5b6cff;color:#fff;font:inherit;font-weight:600;cursor:pointer">Link schicken</button>'
+      + '<button id="mbGo" style="' + knopfStil + ';border:0;background:#5b6cff;color:#fff;'
+      + 'font-weight:600;margin-bottom:8px">Anmelden</button>'
+      + '<button id="mbNeu" style="' + knopfStil + ';border:1px solid #35353c;background:transparent;'
+      + 'color:#c9c9d1">Konto anlegen</button>'
       + '<p id="mbInfo" style="color:#9a9aa2;min-height:1.5em;margin:14px 0 0"></p>');
 
-    const feld = box.querySelector('#mbMail'), knopf = box.querySelector('#mbGo'),
+    const mail = box.querySelector('#mbMail'), pass = box.querySelector('#mbPass'),
+          an = box.querySelector('#mbGo'), neuK = box.querySelector('#mbNeu'),
           info = box.querySelector('#mbInfo');
-    feld.focus();
-    const los = async () => {
-      const mail = (feld.value || '').trim();
-      if (!mail) return;
-      knopf.disabled = true; info.textContent = 'Schicke …';
-      const { error } = await sb.auth.signInWithOtp(
-        { email: mail, options: { emailRedirectTo: location.href.split('#')[0] } });
-      knopf.disabled = false;
-      info.textContent = error
-        ? ('Ging nicht: ' + error.message)
-        : 'Link ist unterwegs. Mach ihn auf diesem Gerät auf.';
-    };
-    knopf.addEventListener('click', los);
-    feld.addEventListener('keydown', e => { if (e.key === 'Enter') los(); });
+    mail.focus();
 
-    return new Promise(() => {});           // bewusst: hier wartet die Seite
+    return new Promise(fertig => {
+      const lauf = async anlegen => {
+        const m = (mail.value || '').trim(), pw = pass.value || '';
+        if (!m || !pw){ info.textContent = 'E-Mail und Passwort ausfüllen.'; return; }
+        an.disabled = neuK.disabled = true;
+        info.textContent = anlegen ? 'Lege an …' : 'Melde an …';
+        const r = anlegen ? await sb.auth.signUp({ email: m, password: pw })
+                          : await sb.auth.signInWithPassword({ email: m, password: pw });
+        an.disabled = neuK.disabled = false;
+        if (r.error){ info.textContent = deutsch(r.error); return; }
+        // Steht die Bestätigung noch aus, gibt es noch keine Sitzung.
+        if (!r.data || !r.data.session){
+          info.textContent = 'Konto angelegt. Bestätige die Mail, dann hier anmelden.';
+          return;
+        }
+        box.remove();
+        fertig(r.data.session);
+      };
+      an.addEventListener('click', () => lauf(false));
+      neuK.addEventListener('click', () => lauf(true));
+      pass.addEventListener('keydown', e => { if (e.key === 'Enter') lauf(false); });
+      mail.addEventListener('keydown', e => { if (e.key === 'Enter') pass.focus(); });
+    });
   }
 
   // ------------------------------------------------------------ die Nachbildung
