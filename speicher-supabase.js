@@ -165,10 +165,10 @@
             }, 60);     // Änderungen kommen in Schüben; nicht jede einzeln zeichnen
           };
 
-          (async () => {
+          // Supabase gibt höchstens 1000 Zeilen auf einmal – die 5045 Songs
+          // kämen sonst abgeschnitten an, ohne jede Warnung.
+          const nachladen = async () => {
             try {
-              // Supabase gibt höchstens 1000 Zeilen auf einmal – die 5045
-              // Songs kämen sonst abgeschnitten an, ohne jede Warnung.
               const schritt = 1000;
               for (let von = 0; ; von += schritt){
                 const { data, error } = await tisch()
@@ -179,7 +179,12 @@
               }
               dran = true;
               melden();
-            } catch (e){ onErr && onErr(e); return; }
+              return true;
+            } catch (e){ onErr && onErr(e); return false; }
+          };
+
+          (async () => {
+            if (!await nachladen()) return;
 
             sb.channel('mb-' + name)
               .on('postgres_changes',
@@ -191,7 +196,12 @@
                     else if (neu) stand.set(neu.id, neu.data);
                     melden();
                   })
-              .subscribe();
+              .subscribe(zustand => {
+                // Reißt der Kanal ab, sind die verpassten Änderungen weg.
+                // Dann lieber einmal alles neu holen als still veralten.
+                if (zustand === 'CHANNEL_ERROR' || zustand === 'TIMED_OUT')
+                  setTimeout(nachladen, 3000);
+              });
           })();
         }
       };
@@ -216,6 +226,14 @@
     const sb = createClient(KONF.url, KONF.key,
       { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
     const sitzung = await anmelden(sb);
+
+    // Ohne das hier bleibt der Live-Kanal stumm: Realtime prüft die
+    // Zugriffsregel ebenfalls, und ohne den Anmeldeschlüssel ist der Kanal
+    // für die Datenbank ein Fremder - er bekommt schlicht keine Änderungen.
+    // Das fällt nicht als Fehler auf, es kommt nur nie etwas an.
+    sb.realtime.setAuth(sitzung.access_token);
+    sb.auth.onAuthStateChange((_, s) => { if (s && s.access_token) sb.realtime.setAuth(s.access_token); });
+
     window.mixbrainAbmelden = () => sb.auth.signOut().then(() => location.reload());
     return machDb(sb, sitzung.user.id);
   };
