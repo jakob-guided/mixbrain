@@ -44,6 +44,27 @@ Einrichten, einmalig:
 Fehlt die Konfiguration, läuft die Seite weiter – dann aber auf dem Speicher
 des jeweiligen Browsers, also pro Gerät getrennt.
 
+## Immer aktuell
+
+Zwei Wege, und beide braucht es:
+
+**Die Daten.** Änderungen laufen über den Live-Kanal von Supabase. Der
+braucht `sb.realtime.setAuth(token)` – ohne ihn prüft Realtime die
+RLS-Regel gegen einen Fremden und schickt nie etwas, ohne Fehlermeldung.
+Dazu kommt, dass iOS den Kanal einfriert, sobald die App im Hintergrund
+liegt, und das nicht meldet. Darum wird bei jeder Rückkehr, bei Netzwechsel
+und wenn das Fenster nach vorn kommt einmal alles frisch geholt
+(`window.mixbrainAuffrischen()`).
+
+**Die Seite selbst.** Jeder Bau legt `version.txt` mit seiner Nummer ab. Die
+offene Seite vergleicht alle fünf Minuten und bei jeder Rückkehr; weicht es
+ab, lädt sie über `neueVersion()` neu – aber nie mitten im Set, sondern erst
+im Hintergrund oder nach 45 Sekunden ohne Handgriff.
+
+Hängt ein Gerät trotzdem auf einem alten Stand, hilft ein Aufruf mit
+`?neu=1` an der Adresse: das umgeht Browser- und Worker-Speicher und spielt
+den neuen Service Worker ein.
+
 ## Am Handy
 
 Bis 760 px gelten eigene Regeln: die vier Ansichten (Mixen, Raster, Netz,
