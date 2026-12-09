@@ -60,5 +60,7 @@ fuss = '''
 
 io.open('index.html', 'w', encoding='utf-8').write(
     (kopf + roh + fuss).replace('STEMPEL', stempel))
+# Daran erkennt eine offene Seite, dass es sie inzwischen neuer gibt.
+io.open('version.txt', 'w', encoding='utf-8').write(stempel + '\n')
 print('index.html gebaut, Stand', stempel)
 PY

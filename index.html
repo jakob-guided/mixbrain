@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mixbrain</title>
 <meta name="description" content="Jakobs DJ-Brain: Songs, Übergänge, Sets.">
-<link rel="manifest" href="manifest.webmanifest?v=20261209-232234">
+<link rel="manifest" href="manifest.webmanifest?v=20261209-232543">
 <meta name="theme-color" content="#1d1d1f">
 <!-- Ohne diese drei startet iOS die Seite vom Home-Bildschirm in Safari mit
      Adressleiste statt im Vollbild. -->
@@ -15,8 +15,8 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <!-- Der Datenspeicher muss stehen, bevor die Seite unten boot() ruft. -->
-<script src="konfig.js?v=20261209-232234"></script>
-<script src="speicher-supabase.js?v=20261209-232234"></script>
+<script src="konfig.js?v=20261209-232543"></script>
+<script src="speicher-supabase.js?v=20261209-232543"></script>
 </head>
 <body>
 <style>
@@ -779,7 +779,7 @@ const LS_KEY = 'mixbrain-v1';
 
 /* Stand dieser Seite. Setzt `stempeln.sh` beim Veröffentlichen; 'dev' heißt
    ungestempelt und schaltet die Selbstaktualisierung ab. */
-const SEITE = '20261209-232234';
+const SEITE = '20261209-232543';
 
 function loadLocal(){
   try {
@@ -932,6 +932,28 @@ async function boot(){
     changed();
   }
   startBruecke();
+  startVersionsWache();
+}
+
+/* Woher weiss eine offene Seite, dass es sie inzwischen neuer gibt?
+   Im Artifact stand das in der Datenbank. Als eigene Seite legt jeder Bau
+   eine version.txt mit seiner Nummer ab - die wird hier verglichen. Mit
+   eigener Nummer an der Adresse, sonst antwortet der Zwischenspeicher des
+   Browsers und die Seite erfaehrt nie, dass sie alt ist. */
+function startVersionsWache(){
+  if (!location.protocol.startsWith('http') || SEITE === 'dev') return;
+  const sehen = async () => {
+    if (document.hidden) return;
+    try {
+      const a = await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' });
+      if (!a.ok) return;
+      const neu = (await a.text()).trim();
+      if (neu && neu !== SEITE) neueVersion();
+    } catch {}
+  };
+  setTimeout(sehen, 20000);
+  setInterval(sehen, 300000);                       // alle fuenf Minuten
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) sehen(); });
 }
 
 /* =========================================================

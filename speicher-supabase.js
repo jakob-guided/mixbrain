@@ -110,6 +110,9 @@
 
   function machDb(sb, nutzer){
     const tisch = () => sb.from('docs');
+    // Alle Nachlader an einer Stelle: nach dem Aufwachen wird damit jede
+    // Sammlung einmal frisch geholt.
+    const nachlader = [];
 
     function sammlung(name){
       return {
@@ -187,6 +190,8 @@
             } catch (e){ onErr && onErr(e); return false; }
           };
 
+          nachlader.push(nachladen);
+
           (async () => {
             if (!await nachladen()) return;
 
@@ -210,6 +215,29 @@
         }
       };
     }
+
+    // Der wichtigste Teil fuer "soll sich immer aktualisieren": iOS friert den
+    // Live-Kanal ein, sobald die App im Hintergrund liegt, und meldet das nicht.
+    // Nach dem Aufwachen waere der Stand also still veraltet. Darum bei jeder
+    // Rueckkehr und bei jedem Netzwechsel einmal alles frisch holen - und den
+    // Anmeldeschluessel erneuern, der inzwischen abgelaufen sein kann.
+    let letztesHolen = 0;
+    const auffrischen = async grund => {
+      if (Date.now() - letztesHolen < 3000) return;   // nicht mehrfach auf einmal
+      letztesHolen = Date.now();
+      try {
+        const { data } = await sb.auth.getSession();
+        if (data && data.session) sb.realtime.setAuth(data.session.access_token);
+      } catch {}
+      for (const f of nachlader) { try { await f(); } catch {} }
+      if (grund) console.debug('Mixbrain: Stand nachgeholt (' + grund + ')');
+    };
+    window.mixbrainAuffrischen = auffrischen;
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) auffrischen('wieder im Blick');
+    });
+    window.addEventListener('online', () => auffrischen('wieder online'));
+    window.addEventListener('focus', () => auffrischen('Fenster vorn'));
 
     return { collection: sammlung };
   }
