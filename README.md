@@ -24,9 +24,25 @@ Direkt in `index.html` zu schreiben ist verloren, sobald jemand neu baut.
 ## Die Daten
 
 Die Songs, Übergänge und Sets liegen nicht hier, sondern in einer Datenbank –
-sonst wüssten Mac und iPhone nichts voneinander. Ohne sie fällt die Seite auf
-den Speicher des jeweiligen Browsers zurück: sie läuft, aber jedes Gerät hat
-dann sein eigenes, getrenntes Brain.
+sonst wüssten Mac und iPhone nichts voneinander. Im Claude-Artifact kommt sie
+von Claude selbst, als eigene Seite von Supabase. `speicher-supabase.js` bildet
+dafür genau die Schnittstelle nach, die die Seite vom Artifact kennt; in
+`mixbrain.html` hängt das an einer einzigen Stelle in `boot()`.
+
+Einrichten, einmalig:
+
+1. Bei Supabase ein kostenloses Projekt anlegen (eigenes, privates Konto –
+   nicht die Firmenorganisation).
+2. Im SQL-Editor `datenbank.sql` ausführen: Tabelle, Zugriffsregel, Realtime.
+3. In `konfig.js` die Projekt-URL und den `anon`-Schlüssel eintragen
+   (beide sind öffentlich gedacht; der `service_role`-Schlüssel gehört
+   **nie** hierher – der Schutz steckt in der RLS-Regel).
+4. Beim ersten Aufruf nach der E-Mail-Adresse fragt die Seite nach einem
+   Anmeldelink. Auf jedem Gerät dieselbe Adresse nehmen, sonst hat jedes
+   Gerät sein eigenes Brain.
+
+Fehlt die Konfiguration, läuft die Seite weiter – dann aber auf dem Speicher
+des jeweiligen Browsers, also pro Gerät getrennt.
 
 ## Der Knopf
 
