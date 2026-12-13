@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mixbrain</title>
 <meta name="description" content="Jakobs DJ-Brain: Songs, Übergänge, Sets.">
-<link rel="manifest" href="manifest.webmanifest?v=20261209-232849">
+<link rel="manifest" href="manifest.webmanifest?v=20261213-173805">
 <meta name="theme-color" content="#1d1d1f">
 <!-- Ohne diese startet iOS die Seite vom Home-Bildschirm in Safari mit
      Adressleiste statt im Vollbild.
@@ -21,8 +21,8 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <!-- Der Datenspeicher muss stehen, bevor die Seite unten boot() ruft. -->
-<script src="konfig.js?v=20261209-232849"></script>
-<script src="speicher-supabase.js?v=20261209-232849"></script>
+<script src="konfig.js?v=20261213-173805"></script>
+<script src="speicher-supabase.js?v=20261213-173805"></script>
 </head>
 <body>
 <style>
@@ -810,7 +810,7 @@ const LS_KEY = 'mixbrain-v1';
 
 /* Stand dieser Seite. Setzt `stempeln.sh` beim Veröffentlichen; 'dev' heißt
    ungestempelt und schaltet die Selbstaktualisierung ab. */
-const SEITE = '20261209-232849';
+const SEITE = '20261213-173805';
 
 function loadLocal(){
   try {
@@ -2930,6 +2930,236 @@ function djInit(form){
   });
 }
 
+/* =========================================================
+   Doppelte Lieder zusammenlegen
+
+   Ein Lied soll genau einmal im Netz stehen. Stand es zweimal da, hing an
+   jeder Kopie ein Teil der Linien – das Netz zerfiel an dieser Stelle in zwei
+   Inseln, obwohl es dasselbe Lied war.
+
+   Die Regel ist mit Absicht vorsichtig. Zusammengelegt wird, was belegbar
+   dieselbe Aufnahme ist (gleiche ISRC, gleicher Rekordbox-Track, gleicher
+   Spotify-Link) oder nach demselben Namen aussieht. Versionsworte bleiben
+   dabei Teil des Namens: „Song“ und „Song (Pete Remix)“ ergeben verschiedene
+   Schlüssel und bleiben zwei Lieder. Lieber ein Doppel übersehen, als zwei
+   Fassungen verschmelzen – das eine fällt auf, das andere ist nicht
+   zurückzuholen.
+   ========================================================= */
+let dopGruppen = [];
+
+/* Namensschlüssel. Vereinheitlicht Schreibweise, Akzente und Mitwirkende,
+   lässt aber alles stehen, was eine Fassung von der anderen unterscheidet. */
+function dupKern(text){
+  let t = String(text || '').toLowerCase();
+  t = t.normalize('NFD').replace(/[̀-ͯ]/g, '');
+  t = t.replace(/\((?:feat|ft|featuring|with)\.?[^)]*\)/g, ' ');
+  t = t.replace(/\[(?:feat|ft|featuring|with)\.?[^\]]*\]/g, ' ');
+  // „… feat. X“ ohne Klammer: nur bis zur nächsten Klammer schneiden, damit ein
+  // nachfolgendes „(Remix)“ stehen bleibt und die Fassungen getrennt hält.
+  t = t.replace(/\s(?:feat|ft|featuring|w\/)\.?\s[^([]*/g, ' ');
+  t = t.replace(/&/g, ' and ');
+  return t.replace(/[^a-z0-9]+/g, '');
+}
+const dupName = s => dupKern(s.artist) + '|' + dupKern(s.title);
+const dupIsrc = s => String(s.isrc || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+function dupSpotify(s){
+  const m = /track[/:]([A-Za-z0-9]{22})/.exec(s.spUrl || '');
+  return m ? m[1] : '';
+}
+// Zwei Aufnahmen gleichen Namens, deren Länge weit auseinanderliegt, sind in
+// aller Regel verschiedene Fassungen – auch wenn der Titel es nicht verrät.
+const dupLaengePasst = (a, b) => !(a.duration && b.duration && Math.abs(a.duration - b.duration) > 5);
+
+function findeDoppel(){
+  const arr = [...S.songs.values()];
+  const eltern = new Map(), isrcVon = new Map(), gruende = new Map();
+  for (const s of arr){
+    eltern.set(s.id, s.id);
+    const i = dupIsrc(s);
+    if (i) isrcVon.set(s.id, i);
+  }
+  const finde = x => { while (eltern.get(x) !== x){ eltern.set(x, eltern.get(eltern.get(x))); x = eltern.get(x); } return x; };
+  // Zwei verschiedene, belegte ISRC sind der Beweis, dass es zwei Aufnahmen
+  // sind. Eine solche Verbindung wird abgelehnt, egal wie gleich der Name ist.
+  const vereine = (a, b, grund) => {
+    const ra = finde(a), rb = finde(b);
+    if (ra === rb) return true;
+    const ia = isrcVon.get(ra), ib = isrcVon.get(rb);
+    if (ia && ib && ia !== ib) return false;
+    eltern.set(rb, ra);
+    if (!ia && ib) isrcVon.set(ra, ib);
+    const g = gruende.get(ra) || new Set();
+    for (const x of (gruende.get(rb) || [])) g.add(x);
+    g.add(grund); gruende.set(ra, g); gruende.delete(rb);
+    return true;
+  };
+
+  const ueberEimer = (schluessel, grund) => {
+    const erste = new Map();
+    for (const s of arr){
+      const k = schluessel(s); if (!k) continue;
+      if (erste.has(k)) vereine(erste.get(k), s.id, grund); else erste.set(k, s.id);
+    }
+  };
+  ueberEimer(dupIsrc, 'ISRC');
+  ueberEimer(s => String(s.rbId || '').trim(), 'Rekordbox');
+  ueberEimer(dupSpotify, 'Spotify');
+
+  const nachName = new Map();
+  for (const s of arr){
+    const k = dupName(s);
+    if (k === '|') continue;                       // ohne Namen kein Urteil
+    if (!nachName.has(k)) nachName.set(k, []);
+    nachName.get(k).push(s);
+  }
+  for (const liste of nachName.values()){
+    if (liste.length < 2) continue;
+    for (let i = 1; i < liste.length; i++)
+      for (let j = 0; j < i; j++)
+        if (dupLaengePasst(liste[i], liste[j]) && vereine(liste[j].id, liste[i].id, 'Name')) break;
+  }
+
+  const nach = new Map();
+  for (const s of arr){
+    const r = finde(s.id);
+    if (!nach.has(r)) nach.set(r, []);
+    nach.get(r).push(s);
+  }
+  const gruppen = [];
+  for (const [r, liste] of nach)
+    if (liste.length > 1) gruppen.push({ songs: liste, gruende: [...(gruende.get(r) || [])] });
+  gruppen.sort((a, b) => b.songs.length - a.songs.length ||
+    String(a.songs[0].title || '').localeCompare(String(b.songs[0].title || ''), 'de'));
+  return gruppen;
+}
+
+/* Welche Kopie bleibt: die, an der am meisten hängt. Ein Song mit Rekordbox-
+   Verbindung wiegt schwer, denn über die kommen seine echten Werte. */
+function besterSong(liste){
+  const punkte = s => {
+    let p = 0;
+    for (const f of ['title','artist','bpm','key','genre','notes','isrc','rbId','spUrl','duration','energy'])
+      if (s[f] !== undefined && s[f] !== null && s[f] !== '') p++;
+    if (s.rbId) p += 3;
+    if (dupIsrc(s)) p += 2;
+    if (Array.isArray(s.lists)) p += Math.min(s.lists.length, 3);
+    return p;
+  };
+  return liste.slice().sort((a, b) => punkte(b) - punkte(a) || String(a.id).localeCompare(String(b.id)))[0];
+}
+
+/* Nichts geht verloren: was beim Bleibenden fehlt, wird aus den Kopien ergänzt. */
+function verschmelzeSongs(bleibt, rest){
+  const out = { ...bleibt };
+  for (const s of rest){
+    for (const [k, v] of Object.entries(s)){
+      if (k === 'id') continue;
+      if (k === 'lists' && Array.isArray(v)){ out.lists = [...new Set([...(out.lists || []), ...v])]; continue; }
+      const leer = out[k] === undefined || out[k] === null || out[k] === '';
+      if (leer && v !== undefined && v !== null && v !== '') out[k] = v;
+    }
+    if (s.notes && out.notes && !String(out.notes).includes(s.notes)) out.notes = out.notes + ' · ' + s.notes;
+  }
+  delete out.id;
+  return out;
+}
+
+const besserUebergang = (a, b) => {
+  const p = t => (t.status === 'sitzt' ? 10 : 0) + (Number(t.rating) || 0) +
+                 (t.technique ? 1 : 0) + (t.notes ? 1 : 0) + (t.cue ? 1 : 0);
+  return p(a) >= p(b) ? a : b;
+};
+
+async function legeDoppelZusammen(gruppen, onProg){
+  const ersetzt = new Map(), weg = [];
+  for (const g of gruppen){
+    const bleibt = besterSong(g.songs);
+    const rest = g.songs.filter(s => s.id !== bleibt.id);
+    const voll = verschmelzeSongs(bleibt, rest);
+    const { id: _alt, ...vorher } = bleibt;
+    if (JSON.stringify(voll) !== JSON.stringify(vorher)) await put('songs', bleibt.id, voll);
+    for (const s of rest){ ersetzt.set(s.id, bleibt.id); weg.push(s.id); }
+  }
+  if (!ersetzt.size) return { entfernt: 0, umgehaengt: 0, vereint: 0, schleifen: 0 };
+  const neu = id => ersetzt.get(id) || id;
+
+  // Linien umhängen. Zwei Fälle entstehen dabei neu: eine Linie zwischen zwei
+  // Kopien desselben Liedes zeigt danach auf sich selbst, und zwei Linien
+  // können auf dasselbe Paar fallen. Beides wird hier aufgelöst.
+  const ziel = new Map(), fort = [];
+  let schleifen = 0;
+  for (const t of [...S.trans.values()]){
+    const f = neu(t.from), z = neu(t.to);
+    if (!f || !z || f === z){ fort.push(t.id); schleifen++; continue; }
+    const k = f + '>' + z, da = ziel.get(k);
+    if (!da){ ziel.set(k, { t, f, z }); continue; }
+    if (besserUebergang(t, da.t) === t){ fort.push(da.t.id); ziel.set(k, { t, f, z }); }
+    else fort.push(t.id);
+  }
+  const zuSchreiben = [...ziel.values()].filter(x => x.f !== x.t.from || x.z !== x.t.to);
+  const gesamt = zuSchreiben.length + fort.length + weg.length;
+  let getan = 0;
+  const melde = () => onProg && onProg(++getan, gesamt);
+  for (const { t, f, z } of zuSchreiben){
+    const { id: _i, ...rest } = t;
+    await put('trans', t.id, { ...rest, from: f, to: z });
+    melde();
+  }
+  for (const id of fort){ await del('trans', id); melde(); }
+
+  // Sets und Playlists halten Song-IDs in ihrer Reihenfolge.
+  for (const [coll, karte] of [['sets', S.sets], ['playlists', S.playlists]]){
+    for (const x of [...(karte || new Map()).values()]){
+      if (!Array.isArray(x.songs)) continue;
+      const liste = x.songs.map(neu);
+      if (liste.every((v, i) => v === x.songs[i])) continue;
+      const { id: _i, ...rest } = x;
+      const daten = { ...rest, songs: liste };
+      if (MODE === 'db') await withRetry(() => DB.collection(coll).doc(x.id).set(daten));
+      karte.set(x.id, { id: x.id, ...daten });
+    }
+  }
+
+  // Erst jetzt löschen – vorher hingen noch Linien daran.
+  for (const id of weg){ await del('songs', id); melde(); }
+
+  if (Array.isArray(ui.trail)) ui.trail = ui.trail.map(neu);
+  if (ui.sel) ui.sel = neu(ui.sel);
+  if (MODE !== 'db'){ try { saveSetsLocal(); } catch {} try { saveLocal(); } catch {} }
+  try { changed(); } catch {}
+  return { entfernt: weg.length, umgehaengt: zuSchreiben.length, vereint: fort.length - schleifen, schleifen };
+}
+
+const dopZeile = s => [s.title || '?', s.artist || '', s.bpm ? fmtBpm(s.bpm) : '', s.key || '',
+                       dupIsrc(s) ? 'ISRC ' + dupIsrc(s) : '', s.rbId ? 'Rekordbox' : '']
+                      .filter(Boolean).join(' · ');
+
+function dopInit(form){
+  const box = form.querySelector('#dopPrev');
+  dopGruppen = findeDoppel();
+  if (!dopGruppen.length){
+    box.innerHTML = '<p style="margin:0">Kein Lied steht doppelt im Netz.</p>';
+    return;
+  }
+  const weg = dopGruppen.reduce((n, g) => n + g.songs.length - 1, 0);
+  box.innerHTML = '<p style="margin:0 0 8px"><b>' + dopGruppen.length + '</b> ' +
+      (dopGruppen.length === 1 ? 'Lied steht' : 'Lieder stehen') + ' mehrfach im Netz · ' + weg +
+      ' ' + (weg === 1 ? 'Kopie verschwindet' : 'Kopien verschwinden') + ', alle Linien bleiben.</p>' +
+    '<ul class="st-list" style="max-height:min(42vh,320px)">' +
+    dopGruppen.map((g, i) => {
+      const bleibt = besterSong(g.songs);
+      return '<li style="padding:7px 4px;border-bottom:1px solid var(--line)">' +
+        '<label class="chk" style="display:flex;align-items:flex-start;gap:9px">' +
+        '<input type="checkbox" name="dop" value="' + i + '" checked>' +
+        '<span><b>' + esc(bleibt.title || '?') + '</b>' + (bleibt.artist ? ' – ' + esc(bleibt.artist) : '') +
+        '<span style="color:var(--ink-2)"> · ' + g.songs.length + ' Kopien · über ' +
+        esc(g.gruende.join(', ') || 'Name') + '</span><br>' +
+        '<span style="color:var(--ink-2);font-size:var(--t-s)">' +
+        g.songs.map(s => esc(dopZeile(s)) + (s.id === bleibt.id ? ' <b>← bleibt</b>' : '')).join('<br>') +
+        '</span></span></label></li>';
+    }).join('') + '</ul>';
+}
+
 function importDialog(){
   let rb = null, rbk = null, rbLib = null;
   openDlg(`<form>
@@ -2942,6 +3172,7 @@ function importDialog(){
       <button type="button" role="tab" aria-selected="false" data-tab="sc">SoundCloud</button>
       <button type="button" role="tab" aria-selected="false" data-tab="txt">Liste einfügen</button>
       <button type="button" role="tab" aria-selected="false" data-tab="dj">DJ-Sets</button>
+      <button type="button" role="tab" aria-selected="false" data-tab="dop">Doppelte</button>
     </div>
     <div data-pane="rbk" style="display:grid;gap:12px">
       <p id="brueckeInfo" hidden></p>
@@ -2977,6 +3208,11 @@ Kaso - Späti Gold, 87, 4A, Hip-Hop</pre>
       <p id="imp-prev" class="hint" style="margin:0"></p>
     </div>
     <div data-pane="dj" hidden style="display:grid;gap:12px"><div id="djBox" style="display:grid;gap:12px"></div></div>
+    <div data-pane="dop" hidden style="display:grid;gap:12px">
+      <p style="margin:0;color:var(--ink-2)">Steht ein Lied zweimal im Netz, hängt an jeder Kopie ein Teil der Linien – das Netz zerfällt dort in zwei Inseln. Hier werden die Kopien zu einem Lied, und alle Linien kommen mit.</p>
+      <div id="dopPrev">Suche …</div>
+      <p class="hint" style="margin:0">Verschiedene Fassungen bleiben getrennt: „Song“ und „Song (Pete Remix)“ sind zwei Lieder. Nimm den Haken weg, wenn eine Zeile doch nicht zusammengehört.</p>
+    </div>
     <p id="impProg" class="hint" style="margin:0"></p>
     <p class="err" hidden></p>
     <div class="dlg-actions"><button type="button" class="btn muted" data-close>Abbrechen</button><button type="submit" class="btn primary" id="impGo">Importieren</button></div>
@@ -2986,6 +3222,19 @@ Kaso - Späti Gold, 87, 4A, Hip-Hop</pre>
     if (tab === 'dj') return;                 // die Songs kommen über den Posteingang
     const err = form.querySelector('.err'), prog = form.querySelector('#impProg');
     const fail = m => { err.textContent = m; err.hidden = false; return false; };
+    if (tab === 'dop'){
+      const gew = [...form.querySelectorAll('input[name=dop]:checked')].map(x => dopGruppen[+x.value]).filter(Boolean);
+      if (!gew.length) return fail('Hak mindestens eine Zeile an.');
+      err.hidden = true;
+      const r = await legeDoppelZusammen(gew, (d, n) => prog.textContent = 'Lege zusammen … ' + d + ' / ' + n);
+      prog.textContent = '';
+      const teile = [r.entfernt + (r.entfernt === 1 ? ' Kopie weg' : ' Kopien weg')];
+      if (r.umgehaengt) teile.push(r.umgehaengt + ' Linien umgehängt');
+      if (r.vereint) teile.push(r.vereint + ' doppelte Linien vereint');
+      if (r.schleifen) teile.push(r.schleifen + ' Linie' + (r.schleifen === 1 ? '' : 'n') + ' auf sich selbst entfernt');
+      toast(teile.join(' · '));
+      return;
+    }
     let rows;
     if (tab === 'rbk'){
       if ((!rbk || !rbk.length) && !rbLib) return fail('Wähl zuerst eine Datei aus dem Ordner Dokumente › Mixbrain aus.');
@@ -3034,7 +3283,9 @@ Kaso - Späti Gold, 87, 4A, Hip-Hop</pre>
     if (b.dataset.tab === 'sc') scInit(form);
     else if (b.dataset.tab === 'sp') spInit(form);
     else if (b.dataset.tab === 'dj') djInit(form);
-    else go.textContent = 'Importieren';
+    else if (b.dataset.tab === 'dop') dopInit(form);
+    if (b.dataset.tab === 'dop') go.textContent = 'Zusammenlegen';
+    else if (b.dataset.tab !== 'sc' && b.dataset.tab !== 'sp') go.textContent = 'Importieren';
     go.hidden = b.dataset.tab === 'dj';
   }));
   const pick = form.querySelector('#rbPick'), go = form.querySelector('#impGo');
