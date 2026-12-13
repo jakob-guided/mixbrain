@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mixbrain</title>
 <meta name="description" content="Jakobs DJ-Brain: Songs, Übergänge, Sets.">
-<link rel="manifest" href="manifest.webmanifest?v=20261213-185240">
+<link rel="manifest" href="manifest.webmanifest?v=20261213-205146">
 <meta name="theme-color" content="#1d1d1f">
 <!-- Ohne diese startet iOS die Seite vom Home-Bildschirm in Safari mit
      Adressleiste statt im Vollbild.
@@ -21,8 +21,8 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <!-- Der Datenspeicher muss stehen, bevor die Seite unten boot() ruft. -->
-<script src="konfig.js?v=20261213-185240"></script>
-<script src="speicher-supabase.js?v=20261213-185240"></script>
+<script src="konfig.js?v=20261213-205146"></script>
+<script src="speicher-supabase.js?v=20261213-205146"></script>
 </head>
 <body>
 <style>
@@ -810,7 +810,7 @@ const LS_KEY = 'mixbrain-v1';
 
 /* Stand dieser Seite. Setzt `stempeln.sh` beim Veröffentlichen; 'dev' heißt
    ungestempelt und schaltet die Selbstaktualisierung ab. */
-const SEITE = '20261213-185240';
+const SEITE = '20261213-205146';
 
 function loadLocal(){
   try {
@@ -2571,13 +2571,43 @@ const RB_STOP = new Set(['feat','ft','original','mix','extended','edit','radio',
 function rbToks(str){
   return new Set((String(str || '').toLowerCase().normalize('NFKD').match(/[a-z0-9]+/g) || []).filter(t => t.length > 1 && !RB_STOP.has(t)));
 }
-function rbMatch(t, songs){
-  songs = songs || [...S.songs.values()];
-  if (t.rbId){ const s = songs.find(x => x.rbId === t.rbId); if (s) return s; }
-  const tt = rbToks(t.title + ' ' + t.artist); if (!tt.size) return null;
-  let best = null, bestScore = 0;
+/* Ein Register über die Lieder, einmal gebaut statt je Track neu.
+
+   Vorher hat rbMatch für JEDEN Rekordbox-Track alle Lieder durchlaufen und
+   dabei jedes Mal `rbToks` auf Titel und Interpret angewandt. Bei 834 Tracks
+   und 5005 Liedern sind das 8,3 Millionen Zerlegungen – die Seite stand
+   danach minutenlang still, fragte den Knopf nicht mehr und zeigte nicht
+   mehr an, was in Rekordbox läuft. Genau das ist am 13.12.2026 passiert,
+   nachdem ein Neustart des Knopfes die ganze Bibliothek neu herausgab.
+
+   Jetzt: Wörter einmal zerlegen, und über ein Wortregister nur noch die
+   Lieder ansehen, die mindestens ein Wort mit dem Track teilen. Das ändert
+   am Ergebnis nichts – jede Bedingung unten verlangt `tj > 0`, also ein
+   gemeinsames Wort, und die Titelwörter stecken immer auch in `sa`. */
+function rbIndex(songs){
+  const nachRb = new Map(), nachWort = new Map(), eintraege = [];
   for (const s of songs){
-    const st = rbToks(s.title), sa = rbToks(s.title + ' ' + s.artist); if (!st.size) continue;
+    if (s.rbId && !nachRb.has(s.rbId)) nachRb.set(s.rbId, s);
+    const e = { s, st: rbToks(s.title), sa: rbToks(s.title + ' ' + s.artist) };
+    eintraege.push(e);
+    for (const w of e.sa){
+      let l = nachWort.get(w);
+      if (!l) nachWort.set(w, l = []);
+      l.push(e);
+    }
+  }
+  return { nachRb, nachWort, eintraege };
+}
+
+function rbMatch(t, songs, idx){
+  idx = idx || rbIndex(songs || [...S.songs.values()]);
+  if (t.rbId){ const s = idx.nachRb.get(t.rbId); if (s) return s; }
+  const tt = rbToks(t.title + ' ' + t.artist); if (!tt.size) return null;
+  const kandidaten = new Set();
+  for (const w of tt) for (const e of (idx.nachWort.get(w) || [])) kandidaten.add(e);
+  let best = null, bestScore = 0;
+  for (const e of kandidaten){
+    const { s, st, sa } = e; if (!st.size) continue;
     const inter = [...sa].filter(x => tt.has(x)).length, j = inter / (new Set([...sa, ...tt]).size);
     const tj = [...st].filter(x => tt.has(x)).length / st.size;
     const dur = s.duration && t.duration && Math.abs(s.duration - t.duration) <= 2;
@@ -2595,10 +2625,11 @@ async function importRbLibrary(tracks, createMissing, onProg){
   // nicht. Ohne diese Liste legt ein Paket, in dem derselbe Track zweimal
   // vorkommt, ihn zweimal an.
   const vorgemerkt = new Set();
+  const reg = rbIndex(songs);
   const jobs = []; let matched = 0, created = 0;
   for (const t of tracks){
     const vals = { bpm: t.bpm || null, key: toCamelot(t.key) };
-    const s = rbMatch(t, songs);
+    const s = rbMatch(t, songs, reg);
     if (s){
       matched++;
       const { id, ...rest } = s;
@@ -3500,7 +3531,8 @@ Kaso - Späti Gold, 87, 4A, Hip-Hop</pre>
       rbk.push(...text.split(/\r?\n/).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(x => x && x.from && x.to));
     }
     if (rbLib && !rbk.length){
-      const songs = [...S.songs.values()]; const hit = rbLib.filter(t => rbMatch(t, songs)).length;
+      const songs = [...S.songs.values()]; const reg = rbIndex(songs);
+      const hit = rbLib.filter(t => rbMatch(t, songs, reg)).length;
       prev.innerHTML = `<p style="margin:0">${rbLib.length} Rekordbox-Tracks · <b>${hit}</b> passen zu Songs in Mixbrain und bekommen echte BPM &amp; Tonart.</p>`;
       go.textContent = 'Werte übernehmen'; return;
     }
