@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mixbrain</title>
 <meta name="description" content="Jakobs DJ-Brain: Songs, Übergänge, Sets.">
-<link rel="manifest" href="manifest.webmanifest?v=20261213-184432">
+<link rel="manifest" href="manifest.webmanifest?v=20261213-185240">
 <meta name="theme-color" content="#1d1d1f">
 <!-- Ohne diese startet iOS die Seite vom Home-Bildschirm in Safari mit
      Adressleiste statt im Vollbild.
@@ -21,8 +21,8 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <!-- Der Datenspeicher muss stehen, bevor die Seite unten boot() ruft. -->
-<script src="konfig.js?v=20261213-184432"></script>
-<script src="speicher-supabase.js?v=20261213-184432"></script>
+<script src="konfig.js?v=20261213-185240"></script>
+<script src="speicher-supabase.js?v=20261213-185240"></script>
 </head>
 <body>
 <style>
@@ -810,7 +810,7 @@ const LS_KEY = 'mixbrain-v1';
 
 /* Stand dieser Seite. Setzt `stempeln.sh` beim Veröffentlichen; 'dev' heißt
    ungestempelt und schaltet die Selbstaktualisierung ab. */
-const SEITE = '20261213-184432';
+const SEITE = '20261213-185240';
 
 function loadLocal(){
   try {
@@ -2016,7 +2016,10 @@ async function rbLadenEinzeln(songId, deck){
   try {
     const d = await knopfRuf('/rekordbox/laden', {
       method: 'POST',
-      body: JSON.stringify({ songs: [{ title: s.title, artist: s.artist || '', bpm: s.bpm || null, deck }] })
+      // rbId muss mit: Mixbrain berichtigt Interpret und Titel, Rekordbox führt
+      // denselben Track aber weiter unter seinem alten Namen. Über die Nummer
+      // findet der Knopf dort den richtigen Suchtext.
+      body: JSON.stringify({ songs: [{ title: s.title, artist: s.artist || '', bpm: s.bpm || null, rbId: s.rbId || '', rbTitel: s.rbTitel || '', deck }] })
     });
     const dabei = (d.geladen || [])[0];
     rbEinzeln.meldung = d.fehler ? d.fehler
@@ -3114,7 +3117,10 @@ function verschmelzeSongs(bleibt, rest){
     const la = teile.length > 1 ? dupKern(teile[0]) : '';
     if (la && [bleibt, ...rest].some(x => dupKern(x.artist) === la)){
       const titel = teile.slice(1).join(' - ').trim();
-      if (titel){ out.artist = teile[0].trim(); out.title = titel; }
+      if (titel){
+        if (!out.rbTitel) out.rbTitel = out.title;   // wonach Rekordbox weiter sucht
+        out.artist = teile[0].trim(); out.title = titel;
+      }
     }
   }
   delete out.id;
@@ -3291,7 +3297,11 @@ async function setzeInterpreten(liste, onProg){
   let n = 0;
   for (const v of liste){
     const { id, ...rest } = v.s;
-    await put('songs', id, { ...rest, artist: v.artist, title: v.titel });
+    // Der alte Titel bleibt als `rbTitel` stehen. Danach wird in Rekordbox
+    // gesucht: dort heißt der Track weiter so, und ein kürzerer Suchtext
+    // träfe unschärfer („Don't Stop“ statt „Prospa - Don't Stop“).
+    await put('songs', id, { ...rest, artist: v.artist, title: v.titel,
+                             rbTitel: rest.rbTitel || v.s.title || '' });
     if (onProg) onProg(++n, liste.length);
   }
   try { changed(); } catch {}
