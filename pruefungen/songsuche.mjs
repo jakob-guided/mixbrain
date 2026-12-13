@@ -11,6 +11,13 @@ const b = seite.indexOf('function spInit');
 if (a < 0 || b < 0){ console.error('Suchkern nicht gefunden.'); process.exit(2); }
 const { spFinde } = new Function(seite.slice(a, b) + '\nreturn { spFinde };')();
 
+// spText: was im Feld steht, wenn ein Song gewaehlt ist.
+const c = seite.indexOf('const spText = s => {');
+const d = seite.indexOf('function songOptions');
+if (c < 0 || d < 0){ console.error('spText nicht gefunden.'); process.exit(2); }
+const { spText } = new Function('fmtBpm',
+  seite.slice(c, d) + '\nreturn { spText };')(n => String(Math.round(n * 10) / 10));
+
 const songs = [
   { id: '1', title: 'Tell Me How You Want It', artist: 'Magdalena', key: '12A', bpm: 130 },
   { id: '2', title: 'Location',                artist: 'Dave',      key: 'Am',  bpm: 110 },
@@ -44,6 +51,21 @@ pruefe('nichts getippt gibt nichts',  '',                '');
 pruefe('nur Leerzeichen',             '   ',             '');
 pruefe('kein Treffer',                'gibtesnicht',     '');
 pruefe('Obergrenze wird geachtet',    'positive',        '5', 1);
+
+console.log('\n--- Name im Feld ---');
+const zeigt = (was, song, soll) => {
+  const ist = spText(song);
+  if (ist === soll) console.log('  ok      ' + was);
+  else { fehler++; console.log('  FEHLER  ' + was + '\n            ist:  ' + ist + '\n            soll: ' + soll); }
+};
+zeigt('alles bekannt',       songs[0], 'Tell Me How You Want It – Magdalena (12A, 130)');
+zeigt('nur Tempo',           { title: 'X', artist: 'Y', bpm: 128 }, 'X – Y (128)');
+zeigt('nur Tonart',          { title: 'X', artist: 'Y', key: '9A' }, 'X – Y (9A)');
+// Der Fall, ueber den Jakob gestolpert ist: frueher stand hier „(?, –)“.
+zeigt('weder noch',          { title: 'Astraea (Laolu Remix)', artist: 'Ephemerals' },
+                             'Astraea (Laolu Remix) – Ephemerals');
+zeigt('ohne Interpret',      { title: 'Nur Titel' }, 'Nur Titel');
+zeigt('nichts bekannt',      {}, '');
 
 console.log('');
 console.log(fehler ? fehler + ' Fehler' : 'alles richtig');

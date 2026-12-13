@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mixbrain</title>
 <meta name="description" content="Jakobs DJ-Brain: Songs, Übergänge, Sets.">
-<link rel="manifest" href="manifest.webmanifest?v=20261213-214315">
+<link rel="manifest" href="manifest.webmanifest?v=20261213-215116">
 <meta name="theme-color" content="#1d1d1f">
 <!-- Ohne diese startet iOS die Seite vom Home-Bildschirm in Safari mit
      Adressleiste statt im Vollbild.
@@ -21,8 +21,8 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <!-- Der Datenspeicher muss stehen, bevor die Seite unten boot() ruft. -->
-<script src="konfig.js?v=20261213-214315"></script>
-<script src="speicher-supabase.js?v=20261213-214315"></script>
+<script src="konfig.js?v=20261213-215116"></script>
+<script src="speicher-supabase.js?v=20261213-215116"></script>
 </head>
 <body>
 <style>
@@ -818,7 +818,7 @@ const LS_KEY = 'mixbrain-v1';
 
 /* Stand dieser Seite. Setzt `stempeln.sh` beim Veröffentlichen; 'dev' heißt
    ungestempelt und schaltet die Selbstaktualisierung ab. */
-const SEITE = '20261213-214315';
+const SEITE = '20261213-215116';
 
 function loadLocal(){
   try {
@@ -2193,8 +2193,12 @@ function keyOptions(sel){
    Die Song-ID steht in einem versteckten Feld; sichtbar ist nur der Name.
    Wer tippt, ohne auszuwählen, hat keine ID – darum prüft der Dialog das
    beim Speichern. */
-const spText = s => (s.title || '') + (s.artist ? ' – ' + s.artist : '')
-  + ' (' + (s.key || '?') + ', ' + (s.bpm ? fmtBpm(s.bpm) : '–') + ')';
+const spText = s => {
+  // Tonart und Tempo nur anhängen, wenn es sie gibt – „(?, –)“ hinter jedem
+  // Namen ist nur Lärm, und 3.993 deiner 5.045 Songs haben beides nicht.
+  const zusatz = [s.key, s.bpm ? fmtBpm(s.bpm) : ''].filter(Boolean).join(', ');
+  return (s.title || '') + (s.artist ? ' – ' + s.artist : '') + (zusatz ? ' (' + zusatz + ')' : '');
+};
 
 function songOptions(sel, name){
   const s = sel ? S.songs.get(sel) : null;
@@ -2238,7 +2242,16 @@ function spInit(form){
       ul.hidden = !treffer.length;
     };
     q.addEventListener('input', () => { hid.value = ''; such(); });
-    q.addEventListener('focus', () => q.select());
+    // Ein Klick ins Feld soll den ganzen Namen markieren, damit Tippen ihn
+    // ersetzt. `focus` allein reicht nicht: der Mausklick setzt danach den
+    // Cursor und hebt die Markierung wieder auf. Darum beim Loslassen.
+    q.addEventListener('focus', () => { q.dataset.frisch = '1'; q.select(); });
+    q.addEventListener('mouseup', e => {
+      if (q.dataset.frisch !== '1') return;
+      delete q.dataset.frisch;
+      e.preventDefault(); q.select();
+    });
+    q.addEventListener('blur', () => delete q.dataset.frisch);
     q.addEventListener('keydown', e => {
       if (ul.hidden){ if (e.key === 'ArrowDown') such(); return; }
       const li = [...ul.children], an = ul.querySelector('.an'), i = li.indexOf(an);
@@ -2314,8 +2327,11 @@ function cueSuggestions(fromId, toId){
 function transDialog(t, fromId){
   if (S.songs.size < 2){ toast('Du brauchst mindestens zwei Songs für einen Übergang.'); return; }
   const from = t?.from || fromId;
-  const others = [...S.songs.keys()].filter(id => id !== from);
-  const to = t?.to || others[0];
+  // Bei einem neuen Übergang bleibt „Nach / mit“ leer. Das <select> von
+  // früher brauchte einen Vorgabewert, also stand dort der erste Song aus
+  // der Sammlung – und der musste erst weggelöscht werden, bevor man tippen
+  // konnte. Die Suche braucht das nicht.
+  const to = t?.to || '';
   openDlg(`<form>
     <h2>${t ? 'Übergang bearbeiten' : 'Neuer Übergang'}</h2>
     <div class="radio" role="radiogroup" aria-label="Art">
