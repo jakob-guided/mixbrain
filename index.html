@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mixbrain</title>
 <meta name="description" content="Jakobs DJ-Brain: Songs, Übergänge, Sets.">
-<link rel="manifest" href="manifest.webmanifest?v=20261213-215116">
+<link rel="manifest" href="manifest.webmanifest?v=20261213-220306">
 <meta name="theme-color" content="#1d1d1f">
 <!-- Ohne diese startet iOS die Seite vom Home-Bildschirm in Safari mit
      Adressleiste statt im Vollbild.
@@ -21,8 +21,8 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <!-- Der Datenspeicher muss stehen, bevor die Seite unten boot() ruft. -->
-<script src="konfig.js?v=20261213-215116"></script>
-<script src="speicher-supabase.js?v=20261213-215116"></script>
+<script src="konfig.js?v=20261213-220306"></script>
+<script src="speicher-supabase.js?v=20261213-220306"></script>
 </head>
 <body>
 <style>
@@ -232,14 +232,11 @@
   .facts{display:grid;grid-template-columns:repeat(4,auto);justify-content:start;gap:4px 26px;margin:0}
   .facts dt{font-size:var(--t-xs);color:var(--ink-3)}
   .facts dd{margin:0;font-size:var(--t-m);font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
-  .sp{position:relative}
   .sp .sp-q{width:100%}
-  .sp-tr{position:absolute;z-index:40;left:0;right:0;top:calc(100% + 3px);margin:0;padding:4px;
-    list-style:none;max-height:min(44vh,260px);overflow:auto;background:var(--bg);
-    border:1px solid var(--line-2);border-radius:var(--r-s);box-shadow:var(--sheet-shadow)}
-  .sp-tr li{padding:6px 8px;border-radius:var(--r-s);cursor:pointer;font-size:var(--t-s);display:grid;gap:1px}
-  .sp-tr li span{color:var(--ink-2);font-size:var(--t-xs)}
-  .sp-tr li.an,.sp-tr li:hover{background:var(--bg-3)}
+  /* Im Fluss, nicht schwebend: der Dialog scrollt, Schwebendes würde darin
+     abgeschnitten. Die Zeilen sind dieselben wie in der Mixen-Suche. */
+  .sp-tr{margin-top:5px;padding:4px;max-height:min(40vh,230px);overflow:auto;
+    background:var(--bg-2);border-radius:var(--r-s)}
   .kdot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--k);margin-right:6px;vertical-align:1px}
   .notes{color:var(--ink-2);font-size:var(--t-s);white-space:pre-wrap;margin:0}
   .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
@@ -818,7 +815,7 @@ const LS_KEY = 'mixbrain-v1';
 
 /* Stand dieser Seite. Setzt `stempeln.sh` beim Veröffentlichen; 'dev' heißt
    ungestempelt und schaltet die Selbstaktualisierung ab. */
-const SEITE = '20261213-215116';
+const SEITE = '20261213-220306';
 
 function loadLocal(){
   try {
@@ -2183,16 +2180,22 @@ function keyOptions(sel){
   for (let n = 1; n <= 12; n++) for (const l of ['A','B']) h += `<option value="${n}${l}" ${sel === n+l ? 'selected' : ''}>${n}${l} · ${prettyKey(n+l)}</option>`;
   return h;
 }
-/* Song suchen statt scrollen.
+/* Song suchen statt scrollen – dieselbe Suche wie oben in „Mixen“.
 
-   Vorher stand hier ein <select> mit allen Liedern. Bei 5.006 Songs heißt
-   das: 5.006 Zeilen aufbauen, jedes Mal, und dann mit dem Rad den richtigen
-   suchen. Jetzt wird getippt – Titel und Interpret, Wörter in beliebiger
-   Reihenfolge, Umlaute und Akzente egal.
+   Vorher stand hier ein <select> mit allen Liedern: 5.006 Zeilen aufbauen,
+   jedes Mal, und dann mit dem Rad den richtigen suchen.
 
-   Die Song-ID steht in einem versteckten Feld; sichtbar ist nur der Name.
-   Wer tippt, ohne auszuwählen, hat keine ID – darum prüft der Dialog das
-   beim Speichern. */
+   Zwei Dinge sind wichtig:
+
+   1. Gesucht wird mit matchScore – genau dem, was die Suche in „Mixen“
+      benutzt. Die verzeiht Tippfehler, erkennt Wortanfänge und sortiert nach
+      Güte, Songs mit BPM und Tonart zuerst. Ein eigener, strengerer Vergleich
+      hieße: zwei Suchen in einer App, die sich verschieden anfühlen.
+
+   2. Die Trefferliste steht im Fluss, nicht schwebend. <dialog> hat eine
+      max-height und scrollt – eine absolut gesetzte Liste wird darin
+      abgeschnitten, und dann tippt man ins Leere, ohne je einen Treffer zu
+      sehen. Darum wächst der Dialog lieber. */
 const spText = s => {
   // Tonart und Tempo nur anhängen, wenn es sie gibt – „(?, –)“ hinter jedem
   // Namen ist nur Lärm, und 3.993 deiner 5.045 Songs haben beides nicht.
@@ -2206,72 +2209,89 @@ function songOptions(sel, name){
     <input type="hidden" name="${name}" value="${esc(sel || '')}">
     <input class="field sp-q" type="text" autocomplete="off" spellcheck="false"
            placeholder="Titel oder Interpret tippen …" value="${s ? esc(spText(s)) : ''}">
-    <ul class="sp-tr" hidden></ul>
+    <div class="sp-tr" hidden></div>
   </div>`;
 }
 
-/* Der Suchkern, absichtlich ohne DOM – so lässt er sich prüfen.
-   Alle Wörter müssen vorkommen, Reihenfolge egal, Akzente und Groß/klein egal. */
-const spNorm = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-function spFinde(songs, text, max){
-  const w = spNorm(text).split(/\s+/).filter(Boolean);
-  const out = [];
-  if (!w.length) return out;
-  for (const x of songs){
-    if (w.every(t => spNorm((x.title || '') + ' ' + (x.artist || '')).includes(t))){
-      out.push(x);
-      if (out.length >= (max || 40)) break;        // mehr liest ohnehin niemand
-    }
-  }
-  return out;
+/* Ohne DOM, damit es sich prüfen lässt. Gleiche Sortierung wie mixSearch. */
+function spTreffer(songs, text, max){
+  const q = fold(text);
+  if (!q) return [];
+  return [...songs].map(s => ({ s, m: matchScore(s, q) })).filter(x => x.m > 0)
+    .sort((a, b) => b.m - a.m
+      || ((b.s.bpm && b.s.key) ? 1 : 0) - ((a.s.bpm && a.s.key) ? 1 : 0)
+      || (a.s.title || '').localeCompare(b.s.title || '', 'de'))
+    .slice(0, max || 12);
 }
 
 function spInit(form){
-  for (const box of form.querySelectorAll('.sp')){
+  const kaesten = [...form.querySelectorAll('.sp')];
+  for (const box of kaesten){
     const hid = box.querySelector('input[type=hidden]');
     const q = box.querySelector('.sp-q');
-    const ul = box.querySelector('.sp-tr');
-    let treffer = [];
-    const zu = () => { ul.hidden = true; };
-    const waehle = x => { hid.value = x.id; q.value = spText(x); zu(); };
-    const such = () => {
-      treffer = spFinde(S.songs.values(), q.value);
-      ul.innerHTML = treffer.map((x, i) =>
-        `<li data-i="${i}"${i === 0 ? ' class="an"' : ''}>${esc(x.title)}<span>${
-          [x.artist, x.key, x.bpm ? fmtBpm(x.bpm) : ''].filter(Boolean).map(esc).join(' · ')}</span></li>`).join('');
-      ul.hidden = !treffer.length;
+    const liste = box.querySelector('.sp-tr');
+    let treffer = [], pick = 0;
+    const zu = () => { liste.hidden = true; };
+    const malen = () => {
+      // type="button": sonst schickt jeder Treffer das Formular ab.
+      liste.innerHTML = treffer.length ? treffer.map((x, i) => {
+        const s = x.s;
+        return `<button type="button" class="mx-hit ${i === pick ? 'on' : ''}" data-i="${i}">
+          <span class="mx-k" style="--k:${keyColor(s.key)}">${esc(s.key || '–')}</span>
+          <span class="mx-t"><b>${x.m < .9 ? '<span class="approx">≈ </span>' : ''}${esc(s.title)}</b>
+            <small>${esc(s.artist || '')}</small></span>
+          <span class="mx-b"><b>${s.bpm ? fmtBpm(s.bpm) : '–'}</b></span></button>`;
+      }).join('') : '<p class="empty" style="padding:10px 14px;margin:0">Kein Song gefunden – auch nicht ungefähr.</p>';
+      liste.hidden = false;
+      liste.querySelectorAll('[data-i]')[pick]?.scrollIntoView({ block: 'nearest' });
     };
-    q.addEventListener('input', () => { hid.value = ''; such(); });
-    // Ein Klick ins Feld soll den ganzen Namen markieren, damit Tippen ihn
-    // ersetzt. `focus` allein reicht nicht: der Mausklick setzt danach den
-    // Cursor und hebt die Markierung wieder auf. Darum beim Loslassen.
-    q.addEventListener('focus', () => { q.dataset.frisch = '1'; q.select(); });
+    const zeigen = () => {
+      treffer = spTreffer(S.songs.values(), q.value);
+      pick = 0;
+      if (q.value.trim()) malen(); else zu();
+    };
+    const waehle = i => {
+      const x = treffer[i]; if (!x) return;
+      hid.value = x.s.id; q.value = spText(x.s); zu();
+    };
+    q.addEventListener('input', () => { hid.value = ''; zeigen(); });
+    // Ein Klick ins Feld markiert den ganzen Namen, damit Tippen ihn ersetzt.
+    // `focus` allein reicht nicht: der Mausklick setzt danach den Cursor.
+    q.addEventListener('focus', () => {
+      q.dataset.frisch = '1'; q.select();
+      for (const k of kaesten) if (k !== box) k.querySelector('.sp-tr').hidden = true;
+    });
     q.addEventListener('mouseup', e => {
       if (q.dataset.frisch !== '1') return;
-      delete q.dataset.frisch;
-      e.preventDefault(); q.select();
+      delete q.dataset.frisch; e.preventDefault(); q.select();
     });
     q.addEventListener('blur', () => delete q.dataset.frisch);
     q.addEventListener('keydown', e => {
-      if (ul.hidden){ if (e.key === 'ArrowDown') such(); return; }
-      const li = [...ul.children], an = ul.querySelector('.an'), i = li.indexOf(an);
+      if (e.key === 'ArrowDown' && liste.hidden){ zeigen(); return; }
+      if (liste.hidden || !treffer.length){
+        if (e.key === 'Escape'){ e.stopPropagation(); zu(); }
+        return;
+      }
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){
         e.preventDefault();
-        const n = e.key === 'ArrowDown' ? Math.min(i + 1, li.length - 1) : Math.max(i - 1, 0);
-        li.forEach(x => x.classList.remove('an')); li[n].classList.add('an');
-        li[n].scrollIntoView({ block: 'nearest' });
-      } else if (e.key === 'Enter' && an){
-        e.preventDefault(); waehle(treffer[+an.dataset.i]);
-      } else if (e.key === 'Escape'){ e.stopPropagation(); zu(); }
+        pick = (pick + (e.key === 'ArrowDown' ? 1 : treffer.length - 1)) % treffer.length;
+        malen();
+      } else if (e.key === 'Enter'){
+        e.preventDefault(); waehle(pick);
+      } else if (e.key === 'Escape'){
+        e.stopPropagation(); zu();
+      }
     });
-    // mousedown statt click: blur käme sonst zuerst und machte die Liste zu
-    ul.addEventListener('mousedown', e => {
-      const li = e.target.closest('li'); if (!li) return;
-      e.preventDefault(); waehle(treffer[+li.dataset.i]);
+    liste.addEventListener('click', e => {
+      const h = e.target.closest('[data-i]'); if (h) waehle(+h.dataset.i);
     });
-    q.addEventListener('blur', () => setTimeout(zu, 150));
+    liste.addEventListener('mousemove', e => {
+      const h = e.target.closest('[data-i]');
+      if (h && +h.dataset.i !== pick){ pick = +h.dataset.i; malen(); }
+    });
   }
 }
+
 function openDlg(html, onSubmit){
   $dlg.innerHTML = html;
   const form = $dlg.querySelector('form');
