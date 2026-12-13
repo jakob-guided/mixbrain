@@ -142,8 +142,11 @@ pruef('Technik der besseren bleibt', rueck.technique, 'EQ-Swap');
 pruef('Notiz der anderen geht nicht verloren', String(rueck.notes || '').includes('Echo Out'), true);
 
 // Der Interpret darf nach dem Zusammenlegen nicht doppelt dastehen
+// Gewinnt die Kopie mit dem Label im Feld, muss trotzdem der Interpret
+// durchkommen, den die andere Kopie kennt - sonst macht das Zusammenlegen
+// den Eintrag schlechter, als er vorher war.
 S.songs = new Map(Object.entries({
-  a1: { id:'a1', artist:'', title:'Magdalena - Tell Me How You Want It', rbId:'42' },
+  a1: { id:'a1', artist:'Diynamic Music', title:'Magdalena - Tell Me How You Want It', rbId:'42', genre:'House', spUrl:'x' },
   a2: { id:'a2', artist:'Magdalena', title:'Tell Me How You Want It' },
 }));
 S.trans = new Map(); S.sets = new Map();
