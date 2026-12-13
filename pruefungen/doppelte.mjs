@@ -119,6 +119,18 @@ pruef('Linien insgesamt', S.trans.size, 2);
 pruef('Set zeigt auf den Bleibenden', S.sets.get('set1').songs, ['s1','s3','s1']);
 pruef('Pfad mitgezogen', ui.trail, ['s1','s3']);
 
+// Der Interpret darf nach dem Zusammenlegen nicht doppelt dastehen
+S.songs = new Map(Object.entries({
+  a1: { id:'a1', artist:'', title:'Magdalena - Tell Me How You Want It', rbId:'42' },
+  a2: { id:'a2', artist:'Magdalena', title:'Tell Me How You Want It' },
+}));
+S.trans = new Map(); S.sets = new Map();
+await mod.legeDoppelZusammen(mod.findeDoppel());
+const uebrig = [...S.songs.values()][0];
+pruef('nur noch ein Lied', S.songs.size, 1);
+pruef('Interpret im Feld', uebrig.artist, 'Magdalena');
+pruef('Titel ohne vorangestellten Interpreten', uebrig.title, 'Tell Me How You Want It');
+
 console.log('\n' + (f.length ? f.length + ' FEHLER' : 'alles richtig'));
 fehler += f.length;
 
