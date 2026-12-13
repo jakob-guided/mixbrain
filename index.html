@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mixbrain</title>
 <meta name="description" content="Jakobs DJ-Brain: Songs, Übergänge, Sets.">
-<link rel="manifest" href="manifest.webmanifest?v=20261213-211830">
+<link rel="manifest" href="manifest.webmanifest?v=20261213-214315">
 <meta name="theme-color" content="#1d1d1f">
 <!-- Ohne diese startet iOS die Seite vom Home-Bildschirm in Safari mit
      Adressleiste statt im Vollbild.
@@ -21,8 +21,8 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <!-- Der Datenspeicher muss stehen, bevor die Seite unten boot() ruft. -->
-<script src="konfig.js?v=20261213-211830"></script>
-<script src="speicher-supabase.js?v=20261213-211830"></script>
+<script src="konfig.js?v=20261213-214315"></script>
+<script src="speicher-supabase.js?v=20261213-214315"></script>
 </head>
 <body>
 <style>
@@ -232,6 +232,14 @@
   .facts{display:grid;grid-template-columns:repeat(4,auto);justify-content:start;gap:4px 26px;margin:0}
   .facts dt{font-size:var(--t-xs);color:var(--ink-3)}
   .facts dd{margin:0;font-size:var(--t-m);font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .sp{position:relative}
+  .sp .sp-q{width:100%}
+  .sp-tr{position:absolute;z-index:40;left:0;right:0;top:calc(100% + 3px);margin:0;padding:4px;
+    list-style:none;max-height:min(44vh,260px);overflow:auto;background:var(--bg);
+    border:1px solid var(--line-2);border-radius:var(--r-s);box-shadow:var(--sheet-shadow)}
+  .sp-tr li{padding:6px 8px;border-radius:var(--r-s);cursor:pointer;font-size:var(--t-s);display:grid;gap:1px}
+  .sp-tr li span{color:var(--ink-2);font-size:var(--t-xs)}
+  .sp-tr li.an,.sp-tr li:hover{background:var(--bg-3)}
   .kdot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--k);margin-right:6px;vertical-align:1px}
   .notes{color:var(--ink-2);font-size:var(--t-s);white-space:pre-wrap;margin:0}
   .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
@@ -810,7 +818,7 @@ const LS_KEY = 'mixbrain-v1';
 
 /* Stand dieser Seite. Setzt `stempeln.sh` beim Veröffentlichen; 'dev' heißt
    ungestempelt und schaltet die Selbstaktualisierung ab. */
-const SEITE = '20261213-211830';
+const SEITE = '20261213-214315';
 
 function loadLocal(){
   try {
@@ -2175,9 +2183,81 @@ function keyOptions(sel){
   for (let n = 1; n <= 12; n++) for (const l of ['A','B']) h += `<option value="${n}${l}" ${sel === n+l ? 'selected' : ''}>${n}${l} · ${prettyKey(n+l)}</option>`;
   return h;
 }
+/* Song suchen statt scrollen.
+
+   Vorher stand hier ein <select> mit allen Liedern. Bei 5.006 Songs heißt
+   das: 5.006 Zeilen aufbauen, jedes Mal, und dann mit dem Rad den richtigen
+   suchen. Jetzt wird getippt – Titel und Interpret, Wörter in beliebiger
+   Reihenfolge, Umlaute und Akzente egal.
+
+   Die Song-ID steht in einem versteckten Feld; sichtbar ist nur der Name.
+   Wer tippt, ohne auszuwählen, hat keine ID – darum prüft der Dialog das
+   beim Speichern. */
+const spText = s => (s.title || '') + (s.artist ? ' – ' + s.artist : '')
+  + ' (' + (s.key || '?') + ', ' + (s.bpm ? fmtBpm(s.bpm) : '–') + ')';
+
 function songOptions(sel, name){
-  const arr = [...S.songs.values()].sort((a,b) => (a.title||'').localeCompare(b.title||'','de'));
-  return `<select class="field" name="${name}" required>${arr.map(s => `<option value="${esc(s.id)}" ${s.id === sel ? 'selected' : ''}>${esc(s.title)}${s.artist ? ' – ' + esc(s.artist) : ''} (${esc(s.key||'?')}, ${s.bpm ? fmtBpm(s.bpm) : '–'})</option>`).join('')}</select>`;
+  const s = sel ? S.songs.get(sel) : null;
+  return `<div class="sp">
+    <input type="hidden" name="${name}" value="${esc(sel || '')}">
+    <input class="field sp-q" type="text" autocomplete="off" spellcheck="false"
+           placeholder="Titel oder Interpret tippen …" value="${s ? esc(spText(s)) : ''}">
+    <ul class="sp-tr" hidden></ul>
+  </div>`;
+}
+
+/* Der Suchkern, absichtlich ohne DOM – so lässt er sich prüfen.
+   Alle Wörter müssen vorkommen, Reihenfolge egal, Akzente und Groß/klein egal. */
+const spNorm = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+function spFinde(songs, text, max){
+  const w = spNorm(text).split(/\s+/).filter(Boolean);
+  const out = [];
+  if (!w.length) return out;
+  for (const x of songs){
+    if (w.every(t => spNorm((x.title || '') + ' ' + (x.artist || '')).includes(t))){
+      out.push(x);
+      if (out.length >= (max || 40)) break;        // mehr liest ohnehin niemand
+    }
+  }
+  return out;
+}
+
+function spInit(form){
+  for (const box of form.querySelectorAll('.sp')){
+    const hid = box.querySelector('input[type=hidden]');
+    const q = box.querySelector('.sp-q');
+    const ul = box.querySelector('.sp-tr');
+    let treffer = [];
+    const zu = () => { ul.hidden = true; };
+    const waehle = x => { hid.value = x.id; q.value = spText(x); zu(); };
+    const such = () => {
+      treffer = spFinde(S.songs.values(), q.value);
+      ul.innerHTML = treffer.map((x, i) =>
+        `<li data-i="${i}"${i === 0 ? ' class="an"' : ''}>${esc(x.title)}<span>${
+          [x.artist, x.key, x.bpm ? fmtBpm(x.bpm) : ''].filter(Boolean).map(esc).join(' · ')}</span></li>`).join('');
+      ul.hidden = !treffer.length;
+    };
+    q.addEventListener('input', () => { hid.value = ''; such(); });
+    q.addEventListener('focus', () => q.select());
+    q.addEventListener('keydown', e => {
+      if (ul.hidden){ if (e.key === 'ArrowDown') such(); return; }
+      const li = [...ul.children], an = ul.querySelector('.an'), i = li.indexOf(an);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+        e.preventDefault();
+        const n = e.key === 'ArrowDown' ? Math.min(i + 1, li.length - 1) : Math.max(i - 1, 0);
+        li.forEach(x => x.classList.remove('an')); li[n].classList.add('an');
+        li[n].scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Enter' && an){
+        e.preventDefault(); waehle(treffer[+an.dataset.i]);
+      } else if (e.key === 'Escape'){ e.stopPropagation(); zu(); }
+    });
+    // mousedown statt click: blur käme sonst zuerst und machte die Liste zu
+    ul.addEventListener('mousedown', e => {
+      const li = e.target.closest('li'); if (!li) return;
+      e.preventDefault(); waehle(treffer[+li.dataset.i]);
+    });
+    q.addEventListener('blur', () => setTimeout(zu, 150));
+  }
 }
 function openDlg(html, onSubmit){
   $dlg.innerHTML = html;
@@ -2260,11 +2340,14 @@ function transDialog(t, fromId){
       from: fd.get('from'), to: fd.get('to'), type: fd.get('type'), status: fd.get('status'),
       rating: +fd.get('rating'), technique: fd.get('technique').trim(), cue: fd.get('cue').trim(), notes: fd.get('notes').trim()
     };
-    if (data.from === data.to){ const e = form.querySelector('.err'); e.textContent = 'Von und Nach sind derselbe Song.'; e.hidden = false; return false; }
+    const meckern = txt => { const e = form.querySelector('.err'); e.textContent = txt; e.hidden = false; return false; };
+    if (!data.from || !data.to) return meckern('Wähl beide Songs aus der Trefferliste aus – tippen allein reicht nicht.');
+    if (data.from === data.to) return meckern('Von und Nach sind derselbe Song.');
     if (t?.example) data.example = true;
     await put('trans', t?.id, data);
     toast(t ? 'Gespeichert' : 'Im Brain');
   });
+  spInit($dlg.querySelector('form'));
   const d = $dlg.querySelector('#t-del');
   if (d) d.addEventListener('click', async () => {
     if (d.dataset.arm !== '1'){ d.dataset.arm = '1'; d.textContent = 'Wirklich löschen?'; return; }
@@ -4395,6 +4478,7 @@ function renderMix(){
           <h2>${esc(cur.title)}</h2>
           <p>${esc([cur.artist, cur.bpm ? fmtBpm(cur.bpm) + ' BPM' : 'BPM fehlt', cur.key ? prettyKey(cur.key) : 'Tonart fehlt', cur.genre].filter(Boolean).join(' · '))}</p></div>
         <div class="mx-na">${cur.scUrl ? `<a class="btn muted" href="${esc(cur.scUrl)}" target="_blank" rel="noopener noreferrer">SoundCloud ↗</a>` : ''}
+          <button class="btn muted" data-mxact="trans">Übergang eintragen</button>
           <button class="btn muted" data-mxact="edit">Bearbeiten</button></div>
       </div>
       ${rb.moeglich ? `<div class="mx-kopfdeck">
@@ -5162,6 +5246,9 @@ document.getElementById('mixview').addEventListener('click', async e => {
   if (a === 'clear') setNeu();
   if (a === 'sets') setsDialog();
   if (a === 'edit'){ const s = mixCur(); if (s) songDialog(s); }
+  // Von hier aus ist der laufende Song schon gesetzt – gesucht wird nur noch
+  // der, zu dem es weitergeht.
+  if (a === 'trans'){ const s = mixCur(); if (s) transDialog(null, s.id); }
   if (a === 'random'){ const pool = [...S.songs.values()].filter(s => songOk(s) && s.bpm && parseKey(s.key)); if (pool.length) mixGo(pool[Math.floor(Math.random() * pool.length)].id); }
   if (a === 'save'){
     const title = ui.setTitle || setNameVorschlag();
