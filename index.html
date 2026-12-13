@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mixbrain</title>
 <meta name="description" content="Jakobs DJ-Brain: Songs, Übergänge, Sets.">
-<link rel="manifest" href="manifest.webmanifest?v=20261213-205944">
+<link rel="manifest" href="manifest.webmanifest?v=20261213-211830">
 <meta name="theme-color" content="#1d1d1f">
 <!-- Ohne diese startet iOS die Seite vom Home-Bildschirm in Safari mit
      Adressleiste statt im Vollbild.
@@ -21,8 +21,8 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <!-- Der Datenspeicher muss stehen, bevor die Seite unten boot() ruft. -->
-<script src="konfig.js?v=20261213-205944"></script>
-<script src="speicher-supabase.js?v=20261213-205944"></script>
+<script src="konfig.js?v=20261213-211830"></script>
+<script src="speicher-supabase.js?v=20261213-211830"></script>
 </head>
 <body>
 <style>
@@ -810,7 +810,7 @@ const LS_KEY = 'mixbrain-v1';
 
 /* Stand dieser Seite. Setzt `stempeln.sh` beim Veröffentlichen; 'dev' heißt
    ungestempelt und schaltet die Selbstaktualisierung ab. */
-const SEITE = '20261213-205944';
+const SEITE = '20261213-211830';
 
 function loadLocal(){
   try {
@@ -1469,7 +1469,19 @@ sim.force('link', linkForce)
 const nodeObjs = new Map();
 let nodes = [], links = [], degree = new Map(), hiddenCount = 0;
 
-const rad = d => 7 + 2.6 * Math.sqrt(degree.get(d.id) || 0);
+/* Größe nach Verbindungen: Knotenpunkte sollen als Zentren lesbar sein,
+   um die sich der Rest ordnet – ohne ihn zu erdrücken.
+
+   Die Fläche wächst mit dem Grad, darum die Wurzel. Vorher (7 + 2,6·√) war
+   der Abstand zu klein, um etwas zu sehen: in der Brain-Ansicht hat jeder
+   sichtbare Knoten mindestens eine Verbindung, und 9,6 px (ein Weg) gegen
+   14,4 px (acht Wege) wirkt gleich groß. Jetzt starten die Einzelgänger
+   kleiner und die Zentren wachsen etwas stärker – der größte Knoten wird
+   dabei kaum größer als vorher (16,3 statt 14,4 px).
+
+   Der Deckel hält das auch dann ein, wenn irgendwann viel mehr Übergänge
+   da sind: ohne ihn hätte ein Song mit 30 Wegen 26 px. */
+const rad = d => Math.min(17, 5.5 + 3.8 * Math.sqrt(degree.get(d.id) || 0));
 
 const GPAL = ['#4f7fd6','#d98a3a','#3f9f8a','#c2577f','#8a6fcf','#b5a13a','#5a9a4a','#cf6a4a','#4a9fbf','#a66fa6','#7f8a3a','#6f7fa6'];
 function genres(){ return [...new Set([...S.songs.values()].map(s => s.genre).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'de')); }
