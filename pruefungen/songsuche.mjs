@@ -33,11 +33,11 @@ const code = [
   stueck('const fold = s =>'),
   stueck('function lev(a, b, max){', true),
   stueck('function matchScore(s, q){', true),
-  stueck('function spTreffer(songs, text, max){', true),
-  stueck('const spText = s => {', true),
+  stueck('function pickTreffer(songs, text, max){', true),
+  stueck('const pickText = s => {', true),
 ].join('\n');
-const { spTreffer, spText } = new Function('fmtBpm',
-  code + '\nreturn { spTreffer, spText };')(n => String(Math.round(n * 10) / 10));
+const { pickTreffer, pickText } = new Function('fmtBpm',
+  code + '\nreturn { pickTreffer, pickText };')(n => String(Math.round(n * 10) / 10));
 
 const songs = [
   { id: '1', title: 'Tell Me How You Want It', artist: 'Magdalena', key: '12A', bpm: 130 },
@@ -51,13 +51,13 @@ const songs = [
 
 let fehler = 0;
 const ersterIst = (was, text, soll) => {
-  const tr = spTreffer(songs, text);
+  const tr = pickTreffer(songs, text);
   const ist = tr.length ? tr[0].s.id : '—';
   if (ist === soll) console.log('  ok      ' + was);
   else { fehler++; console.log('  FEHLER  ' + was + '\n            ist:  ' + ist + '\n            soll: ' + soll); }
 };
 const zaehlt = (was, text, soll) => {
-  const ist = spTreffer(songs, text).length;
+  const ist = pickTreffer(songs, text).length;
   if (ist === soll) console.log('  ok      ' + was);
   else { fehler++; console.log('  FEHLER  ' + was + '\n            ist:  ' + ist + '\n            soll: ' + soll); }
 };
@@ -82,7 +82,7 @@ zaehlt   ('kein Treffer',                 'xylophonkonzert', 0);
 
 console.log('\n--- Name im Feld ---');
 const zeigt = (was, song, soll) => {
-  const ist = spText(song);
+  const ist = pickText(song);
   if (ist === soll) console.log('  ok      ' + was);
   else { fehler++; console.log('  FEHLER  ' + was + '\n            ist:  ' + ist + '\n            soll: ' + soll); }
 };
@@ -106,7 +106,7 @@ if (datei){
   const t0 = Date.now();
   const proben = ['astr', 'tell me how', 'magdelena', 'kolter', 'dj koze', 'cafe'];
   const zeilen = proben.map(w => {
-    const tr = spTreffer(echt, w);
+    const tr = pickTreffer(echt, w);
     return '  ' + (w + ' ').padEnd(14, '.') + ' ' + (tr.length ? tr[0].s.title : '(nichts)');
   });
   console.log('\nAn ' + echt.length + ' echten Songs, erster Treffer:');

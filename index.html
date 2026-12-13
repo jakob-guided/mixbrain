@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mixbrain</title>
 <meta name="description" content="Jakobs DJ-Brain: Songs, Übergänge, Sets.">
-<link rel="manifest" href="manifest.webmanifest?v=20261213-220306">
+<link rel="manifest" href="manifest.webmanifest?v=20261213-225854">
 <meta name="theme-color" content="#1d1d1f">
 <!-- Ohne diese startet iOS die Seite vom Home-Bildschirm in Safari mit
      Adressleiste statt im Vollbild.
@@ -21,8 +21,8 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <!-- Der Datenspeicher muss stehen, bevor die Seite unten boot() ruft. -->
-<script src="konfig.js?v=20261213-220306"></script>
-<script src="speicher-supabase.js?v=20261213-220306"></script>
+<script src="konfig.js?v=20261213-225854"></script>
+<script src="speicher-supabase.js?v=20261213-225854"></script>
 </head>
 <body>
 <style>
@@ -232,10 +232,10 @@
   .facts{display:grid;grid-template-columns:repeat(4,auto);justify-content:start;gap:4px 26px;margin:0}
   .facts dt{font-size:var(--t-xs);color:var(--ink-3)}
   .facts dd{margin:0;font-size:var(--t-m);font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
-  .sp .sp-q{width:100%}
+  .pick .pick-q{width:100%}
   /* Im Fluss, nicht schwebend: der Dialog scrollt, Schwebendes würde darin
      abgeschnitten. Die Zeilen sind dieselben wie in der Mixen-Suche. */
-  .sp-tr{margin-top:5px;padding:4px;max-height:min(40vh,230px);overflow:auto;
+  .pick-tr{margin-top:5px;padding:4px;max-height:min(40vh,230px);overflow:auto;
     background:var(--bg-2);border-radius:var(--r-s)}
   .kdot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--k);margin-right:6px;vertical-align:1px}
   .notes{color:var(--ink-2);font-size:var(--t-s);white-space:pre-wrap;margin:0}
@@ -815,7 +815,7 @@ const LS_KEY = 'mixbrain-v1';
 
 /* Stand dieser Seite. Setzt `stempeln.sh` beim Veröffentlichen; 'dev' heißt
    ungestempelt und schaltet die Selbstaktualisierung ab. */
-const SEITE = '20261213-220306';
+const SEITE = '20261213-225854';
 
 function loadLocal(){
   try {
@@ -2196,7 +2196,7 @@ function keyOptions(sel){
       max-height und scrollt – eine absolut gesetzte Liste wird darin
       abgeschnitten, und dann tippt man ins Leere, ohne je einen Treffer zu
       sehen. Darum wächst der Dialog lieber. */
-const spText = s => {
+const pickText = s => {
   // Tonart und Tempo nur anhängen, wenn es sie gibt – „(?, –)“ hinter jedem
   // Namen ist nur Lärm, und 3.993 deiner 5.045 Songs haben beides nicht.
   const zusatz = [s.key, s.bpm ? fmtBpm(s.bpm) : ''].filter(Boolean).join(', ');
@@ -2205,16 +2205,16 @@ const spText = s => {
 
 function songOptions(sel, name){
   const s = sel ? S.songs.get(sel) : null;
-  return `<div class="sp">
+  return `<div class="pick">
     <input type="hidden" name="${name}" value="${esc(sel || '')}">
-    <input class="field sp-q" type="text" autocomplete="off" spellcheck="false"
-           placeholder="Titel oder Interpret tippen …" value="${s ? esc(spText(s)) : ''}">
-    <div class="sp-tr" hidden></div>
+    <input class="field pick-q" type="text" autocomplete="off" spellcheck="false"
+           placeholder="Titel oder Interpret tippen …" value="${s ? esc(pickText(s)) : ''}">
+    <div class="pick-tr" hidden></div>
   </div>`;
 }
 
 /* Ohne DOM, damit es sich prüfen lässt. Gleiche Sortierung wie mixSearch. */
-function spTreffer(songs, text, max){
+function pickTreffer(songs, text, max){
   const q = fold(text);
   if (!q) return [];
   return [...songs].map(s => ({ s, m: matchScore(s, q) })).filter(x => x.m > 0)
@@ -2224,12 +2224,12 @@ function spTreffer(songs, text, max){
     .slice(0, max || 12);
 }
 
-function spInit(form){
+function pickInit(form){
   const kaesten = [...form.querySelectorAll('.sp')];
   for (const box of kaesten){
     const hid = box.querySelector('input[type=hidden]');
-    const q = box.querySelector('.sp-q');
-    const liste = box.querySelector('.sp-tr');
+    const q = box.querySelector('.pick-q');
+    const liste = box.querySelector('.pick-tr');
     let treffer = [], pick = 0;
     const zu = () => { liste.hidden = true; };
     const malen = () => {
@@ -2246,20 +2246,20 @@ function spInit(form){
       liste.querySelectorAll('[data-i]')[pick]?.scrollIntoView({ block: 'nearest' });
     };
     const zeigen = () => {
-      treffer = spTreffer(S.songs.values(), q.value);
+      treffer = pickTreffer(S.songs.values(), q.value);
       pick = 0;
       if (q.value.trim()) malen(); else zu();
     };
     const waehle = i => {
       const x = treffer[i]; if (!x) return;
-      hid.value = x.s.id; q.value = spText(x.s); zu();
+      hid.value = x.s.id; q.value = pickText(x.s); zu();
     };
     q.addEventListener('input', () => { hid.value = ''; zeigen(); });
     // Ein Klick ins Feld markiert den ganzen Namen, damit Tippen ihn ersetzt.
     // `focus` allein reicht nicht: der Mausklick setzt danach den Cursor.
     q.addEventListener('focus', () => {
       q.dataset.frisch = '1'; q.select();
-      for (const k of kaesten) if (k !== box) k.querySelector('.sp-tr').hidden = true;
+      for (const k of kaesten) if (k !== box) k.querySelector('.pick-tr').hidden = true;
     });
     q.addEventListener('mouseup', e => {
       if (q.dataset.frisch !== '1') return;
@@ -2383,7 +2383,7 @@ function transDialog(t, fromId){
     await put('trans', t?.id, data);
     toast(t ? 'Gespeichert' : 'Im Brain');
   });
-  spInit($dlg.querySelector('form'));
+  pickInit($dlg.querySelector('form'));
   const d = $dlg.querySelector('#t-del');
   if (d) d.addEventListener('click', async () => {
     if (d.dataset.arm !== '1'){ d.dataset.arm = '1'; d.textContent = 'Wirklich löschen?'; return; }
