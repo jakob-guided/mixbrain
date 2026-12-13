@@ -48,6 +48,9 @@ pruefe('Live-Fassung', {artist:'A', title:'Song'}, {artist:'A', title:'Song - Li
 pruefe('Laenge weit auseinander', {artist:'A', title:'Song', duration:200}, {artist:'A', title:'Song', duration:380}, false);
 pruefe('zwei verschiedene ISRC', {artist:'A', title:'Song', isrc:'DEA621500001'}, {artist:'A', title:'Song', isrc:'USRC17607839'}, false);
 pruefe('anderer Interpret', {artist:'A', title:'Song'}, {artist:'B', title:'Song'}, false);
+pruefe('Platzhalter ohne Interpret', {artist:'', title:'ID'}, {artist:'', title:'ID'}, false);
+pruefe('Titel ohne Interpret, gleicher Name', {artist:'', title:'Unknown Track'}, {artist:'', title:'unknown track'}, false);
+pruefe('ohne Interpret, aber gleiche ISRC', {artist:'', title:'ID', isrc:'DEA621500001'}, {artist:'', title:'ID', isrc:'DEA621500001'}, true);
 pruefe('Instrumental', {artist:'A', title:'Song'}, {artist:'A', title:'Song (Instrumental)'}, false);
 
 console.log('\n' + (n - schlecht) + ' von ' + n + ' richtig');
