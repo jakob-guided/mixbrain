@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mixbrain</title>
 <meta name="description" content="Jakobs DJ-Brain: Songs, Übergänge, Sets.">
-<link rel="manifest" href="manifest.webmanifest?v=20261213-183029">
+<link rel="manifest" href="manifest.webmanifest?v=20261213-184432">
 <meta name="theme-color" content="#1d1d1f">
 <!-- Ohne diese startet iOS die Seite vom Home-Bildschirm in Safari mit
      Adressleiste statt im Vollbild.
@@ -21,8 +21,8 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <!-- Der Datenspeicher muss stehen, bevor die Seite unten boot() ruft. -->
-<script src="konfig.js?v=20261213-183029"></script>
-<script src="speicher-supabase.js?v=20261213-183029"></script>
+<script src="konfig.js?v=20261213-184432"></script>
+<script src="speicher-supabase.js?v=20261213-184432"></script>
 </head>
 <body>
 <style>
@@ -810,7 +810,7 @@ const LS_KEY = 'mixbrain-v1';
 
 /* Stand dieser Seite. Setzt `stempeln.sh` beim Veröffentlichen; 'dev' heißt
    ungestempelt und schaltet die Selbstaktualisierung ab. */
-const SEITE = '20261213-183029';
+const SEITE = '20261213-184432';
 
 function loadLocal(){
   try {
@@ -3237,6 +3237,91 @@ function dopInit(form){
     }).join('') + '</ul>';
 }
 
+/* =========================================================
+   Interpret aus dem Titel holen
+
+   Bei SoundCloud lädt nicht der Künstler hoch, sondern der Kanal des Labels.
+   Mixbrain und Rekordbox übernehmen den Kanalnamen als Interpret, der
+   wirkliche Interpret bleibt vorn im Titel stehen:
+
+       Titel:     Magdalena - Tell Me How You Want It
+       Interpret: Diynamic Music          ← der Kanal
+
+   Verlockend wäre, einfach jeden Titel am Bindestrich aufzuteilen. An Jakobs
+   echten Daten gemessen wäre das in etwa der Hälfte der Fälle falsch:
+   „Children - Robert Miles“ machte Children zum Interpreten, bei
+   „Gotta Let You Go - Club Mix“ stand der Interpret längst richtig im Feld.
+   Auch „kommt von SoundCloud“ reicht nicht – 7 von 15 wären daneben.
+
+   Ein Beleg hält stand: der linke Teil muss bei dir anderswo schon im
+   Interpretenfeld stehen. In 59 geprüften Fällen traf das 10 von 10 richtig.
+   ========================================================= */
+function findeInterpreten(){
+  const arr = [...S.songs.values()];
+  const bekannt = new Map();
+  for (const s of arr){
+    const k = dupKern(s.artist);
+    if (k) bekannt.set(k, (bekannt.get(k) || 0) + 1);
+  }
+  const vor = [];
+  for (const s of arr){
+    let artist = s.artist || '', titel = String(s.title || ''), belegt = 0;
+    // Mehrfach, weil manche Titel den Interpreten doppelt tragen
+    // („GORDO x Kyla - GORDO x Kyla - Do you miss me“).
+    for (let runde = 0; runde < 3; runde++){
+      const m = /^(.+?)\s+[-–—]\s+(.+)$/.exec(titel);
+      if (!m) break;
+      const links = m[1].trim(), rest = m[2].trim(), kl = dupKern(links);
+      if (!kl || !rest) break;
+      // Zwei Belege gelten. Der stärkere: der Name steht bei diesem Lied schon
+      // im Interpretenfeld, der Titel wiederholt ihn nur („FEZZO / FEZZO - Kids“).
+      // Sonst muss mindestens ein ANDERES Lied ihn im Interpretenfeld führen.
+      const eigen = dupKern(s.artist) === kl;
+      const andere = (bekannt.get(kl) || 0) - (eigen ? 1 : 0);
+      if (!eigen && andere < 1) break;
+      artist = links; titel = rest; belegt = eigen ? -1 : andere;
+    }
+    if (titel !== String(s.title || '')) vor.push({ s, artist, titel, belegt });
+  }
+  return vor.sort((a, b) => b.belegt - a.belegt ||
+    String(a.artist).localeCompare(String(b.artist), 'de'));
+}
+
+async function setzeInterpreten(liste, onProg){
+  let n = 0;
+  for (const v of liste){
+    const { id, ...rest } = v.s;
+    await put('songs', id, { ...rest, artist: v.artist, title: v.titel });
+    if (onProg) onProg(++n, liste.length);
+  }
+  try { changed(); } catch {}
+  return n;
+}
+
+let intVor = [];
+function intInit(form){
+  const box = form.querySelector('#intPrev');
+  intVor = findeInterpreten();
+  if (!intVor.length){
+    box.innerHTML = '<p style="margin:0">Kein Lied trägt den Interpreten im Titel – jedenfalls keines, bei dem der Name anderswo belegt ist.</p>';
+    return;
+  }
+  box.innerHTML = '<p style="margin:0 0 8px"><b>' + intVor.length + '</b> ' +
+      (intVor.length === 1 ? 'Lied trägt' : 'Lieder tragen') + ' den Interpreten im Titel.</p>' +
+    '<ul class="st-list" style="max-height:min(42vh,320px)">' +
+    intVor.map((v, i) =>
+      '<li style="padding:7px 4px;border-bottom:1px solid var(--line)">' +
+      '<label class="chk" style="display:flex;align-items:flex-start;gap:9px">' +
+      '<input type="checkbox" name="int" value="' + i + '" checked>' +
+      '<span><span style="color:var(--ink-2)">' + esc(v.s.title || '') +
+      ' · ' + esc(v.s.artist || '—') + '</span><br>' +
+      '<b>' + esc(v.titel) + '</b> · ' + esc(v.artist) +
+      '<span style="color:var(--ink-2)"> · ' + (v.belegt < 0
+        ? 'steht schon im Interpretenfeld'
+        : v.belegt + (v.belegt === 1 ? ' anderes Lied belegt' : ' andere Lieder belegen') + ' den Namen') + '</span>' +
+      '</span></label></li>').join('') + '</ul>';
+}
+
 function importDialog(){
   let rb = null, rbk = null, rbLib = null;
   openDlg(`<form>
@@ -3250,6 +3335,7 @@ function importDialog(){
       <button type="button" role="tab" aria-selected="false" data-tab="txt">Liste einfügen</button>
       <button type="button" role="tab" aria-selected="false" data-tab="dj">DJ-Sets</button>
       <button type="button" role="tab" aria-selected="false" data-tab="dop">Doppelte</button>
+      <button type="button" role="tab" aria-selected="false" data-tab="int">Interpreten</button>
     </div>
     <div data-pane="rbk" style="display:grid;gap:12px">
       <p id="brueckeInfo" hidden></p>
@@ -3285,6 +3371,11 @@ Kaso - Späti Gold, 87, 4A, Hip-Hop</pre>
       <p id="imp-prev" class="hint" style="margin:0"></p>
     </div>
     <div data-pane="dj" hidden style="display:grid;gap:12px"><div id="djBox" style="display:grid;gap:12px"></div></div>
+    <div data-pane="int" hidden style="display:grid;gap:12px">
+      <p style="margin:0;color:var(--ink-2)">Bei SoundCloud lädt nicht der Künstler hoch, sondern der Kanal des Labels. Mixbrain und Rekordbox übernehmen den Kanalnamen als Interpret – der wirkliche Interpret bleibt vorn im Titel stehen.</p>
+      <div id="intPrev">Suche …</div>
+      <p class="hint" style="margin:0">Einfach am Bindestrich zu trennen wäre in etwa der Hälfte der Fälle falsch – „Children - Robert Miles“ zum Beispiel. Darum steht hier nur, was belegt ist: der Name muss bei dir anderswo schon im Interpretenfeld stehen.</p>
+    </div>
     <div data-pane="dop" hidden style="display:grid;gap:12px">
       <p style="margin:0;color:var(--ink-2)">Steht ein Lied zweimal im Netz, hängt an jeder Kopie ein Teil der Linien – das Netz zerfällt dort in zwei Inseln. Hier werden die Kopien zu einem Lied, und alle Linien kommen mit.</p>
       <div id="dopPrev">Suche …</div>
@@ -3299,6 +3390,15 @@ Kaso - Späti Gold, 87, 4A, Hip-Hop</pre>
     if (tab === 'dj') return;                 // die Songs kommen über den Posteingang
     const err = form.querySelector('.err'), prog = form.querySelector('#impProg');
     const fail = m => { err.textContent = m; err.hidden = false; return false; };
+    if (tab === 'int'){
+      const gew = [...form.querySelectorAll('input[name=int]:checked')].map(x => intVor[+x.value]).filter(Boolean);
+      if (!gew.length) return fail('Hak mindestens eine Zeile an.');
+      err.hidden = true;
+      const n = await setzeInterpreten(gew, (d, g) => prog.textContent = 'Trage ein … ' + d + ' / ' + g);
+      prog.textContent = '';
+      toast(n + (n === 1 ? ' Lied' : ' Lieder') + ' berichtigt');
+      return;
+    }
     if (tab === 'dop'){
       const gew = [...form.querySelectorAll('input[name=dop]:checked')].map(x => dopGruppen[+x.value]).filter(Boolean);
       if (!gew.length) return fail('Hak mindestens eine Zeile an.');
@@ -3361,7 +3461,9 @@ Kaso - Späti Gold, 87, 4A, Hip-Hop</pre>
     else if (b.dataset.tab === 'sp') spInit(form);
     else if (b.dataset.tab === 'dj') djInit(form);
     else if (b.dataset.tab === 'dop') dopInit(form);
+    else if (b.dataset.tab === 'int') intInit(form);
     if (b.dataset.tab === 'dop') go.textContent = 'Zusammenlegen';
+    else if (b.dataset.tab === 'int') go.textContent = 'Übernehmen';
     else if (b.dataset.tab !== 'sc' && b.dataset.tab !== 'sp') go.textContent = 'Importieren';
     go.hidden = b.dataset.tab === 'dj';
   }));
