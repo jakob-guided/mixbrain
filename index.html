@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mixbrain</title>
 <meta name="description" content="Jakobs DJ-Brain: Songs, Übergänge, Sets.">
-<link rel="manifest" href="manifest.webmanifest?v=20261213-173903">
+<link rel="manifest" href="manifest.webmanifest?v=20261213-174733">
 <meta name="theme-color" content="#1d1d1f">
 <!-- Ohne diese startet iOS die Seite vom Home-Bildschirm in Safari mit
      Adressleiste statt im Vollbild.
@@ -21,8 +21,8 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <!-- Der Datenspeicher muss stehen, bevor die Seite unten boot() ruft. -->
-<script src="konfig.js?v=20261213-173903"></script>
-<script src="speicher-supabase.js?v=20261213-173903"></script>
+<script src="konfig.js?v=20261213-174733"></script>
+<script src="speicher-supabase.js?v=20261213-174733"></script>
 </head>
 <body>
 <style>
@@ -810,7 +810,7 @@ const LS_KEY = 'mixbrain-v1';
 
 /* Stand dieser Seite. Setzt `stempeln.sh` beim Veröffentlichen; 'dev' heißt
    ungestempelt und schaltet die Selbstaktualisierung ab. */
-const SEITE = '20261213-173903';
+const SEITE = '20261213-174733';
 
 function loadLocal(){
   try {
@@ -2960,7 +2960,38 @@ function dupKern(text){
   t = t.replace(/&/g, ' and ');
   return t.replace(/[^a-z0-9]+/g, '');
 }
-const dupName = s => dupKern(s.artist) + '|' + dupKern(s.title);
+/* Viele Songs kommen aus DJ-Sets und SoundCloud, und dort steht der Interpret
+   im Titel: „Magdalena - Tell Me How You Want It“, Interpretenfeld leer. Für
+   einen reinen Feldvergleich sind das zwei namenlose Lieder – genau so
+   entstanden die Doppel, die im Netz nebeneinander standen. Darum liefert
+   jeder Song hier mehrere Schlüssel, und es genügt, wenn einer trifft. */
+const TRENNER = /\s+[-–—]\s+/;
+function dupPaare(s){
+  const a = dupKern(s.artist), t = dupKern(s.title);
+  const teile = String(s.title || '').split(TRENNER);
+  const paare = [];
+  if (a && t){
+    paare.push(a + '|' + t);
+    // „Magdalena“ + „Magdalena - Tell Me …“: den vorangestellten Interpreten abziehen
+    if (teile.length > 1 && dupKern(teile[0]) === a){
+      const rest = dupKern(teile.slice(1).join(' - '));
+      if (rest) paare.push(a + '|' + rest);
+    }
+  } else if (!a && t && teile.length > 1){
+    const la = dupKern(teile[0]), lt = dupKern(teile.slice(1).join(' - '));
+    if (la && lt) paare.push(la + '|' + lt);
+  }
+  return paare;
+}
+/* Bleibt nur ein Titel übrig, ist das ein schwacher Beleg: „ID“ oder „Intro“
+   heißen in jedem zweiten DJ-Set gleich und sind nie dasselbe Lied. Solche
+   Treffer werden gezeigt, aber nicht angekreuzt – entscheiden sollst du. */
+const PLATZHALTER = new Set(['id','unknown','untitled','track','intro','outro','tba','na','none','test']);
+const dupNurTitel = s => {
+  if (dupKern(s.artist) || dupPaare(s).length) return '';
+  const t = dupKern(s.title);
+  return (t.length >= 6 && !PLATZHALTER.has(t)) ? t : '';
+};
 const dupIsrc = s => String(s.isrc || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
 function dupSpotify(s){
   const m = /track[/:]([A-Za-z0-9]{22})/.exec(s.spUrl || '');
@@ -3005,23 +3036,28 @@ function findeDoppel(){
   ueberEimer(s => String(s.rbId || '').trim(), 'Rekordbox');
   ueberEimer(dupSpotify, 'Spotify');
 
-  const nachName = new Map();
+  const nachName = new Map(), nachTitel = new Map();
   for (const s of arr){
-    // Beide Teile muessen da sein. Fehlt der Interpret, sagt der Titel allein
-    // zu wenig: aus DJ-Sets kommen reihenweise Platzhalter, die alle gleich
-    // heissen ("ID"), und die sind ganz sicher nicht dasselbe Lied.
-    const ka = dupKern(s.artist), kt = dupKern(s.title);
-    if (!ka || !kt) continue;
-    const k = ka + '|' + kt;
-    if (!nachName.has(k)) nachName.set(k, []);
-    nachName.get(k).push(s);
+    for (const k of dupPaare(s)){
+      if (!nachName.has(k)) nachName.set(k, []);
+      nachName.get(k).push(s);
+    }
+    const t = dupNurTitel(s);
+    if (t){
+      if (!nachTitel.has(t)) nachTitel.set(t, []);
+      nachTitel.get(t).push(s);
+    }
   }
-  for (const liste of nachName.values()){
-    if (liste.length < 2) continue;
-    for (let i = 1; i < liste.length; i++)
-      for (let j = 0; j < i; j++)
-        if (dupLaengePasst(liste[i], liste[j]) && vereine(liste[j].id, liste[i].id, 'Name')) break;
-  }
+  const ueberNamen = (karte, grund) => {
+    for (const liste of karte.values()){
+      if (liste.length < 2) continue;
+      for (let i = 1; i < liste.length; i++)
+        for (let j = 0; j < i; j++)
+          if (dupLaengePasst(liste[i], liste[j]) && vereine(liste[j].id, liste[i].id, grund)) break;
+    }
+  };
+  ueberNamen(nachName, 'Name');
+  ueberNamen(nachTitel, 'Nur Titel');
 
   const nach = new Map();
   for (const s of arr){
@@ -3031,7 +3067,10 @@ function findeDoppel(){
   }
   const gruppen = [];
   for (const [r, liste] of nach)
-    if (liste.length > 1) gruppen.push({ songs: liste, gruende: [...(gruende.get(r) || [])] });
+    if (liste.length > 1){
+      const g = [...(gruende.get(r) || [])];
+      gruppen.push({ songs: liste, gruende: g, unsicher: g.length === 1 && g[0] === 'Nur Titel' });
+    }
   gruppen.sort((a, b) => b.songs.length - a.songs.length ||
     String(a.songs[0].title || '').localeCompare(String(b.songs[0].title || ''), 'de'));
   return gruppen;
@@ -3145,19 +3184,23 @@ function dopInit(form){
     box.innerHTML = '<p style="margin:0">Kein Lied steht doppelt im Netz.</p>';
     return;
   }
-  const weg = dopGruppen.reduce((n, g) => n + g.songs.length - 1, 0);
+  const sicher = dopGruppen.filter(g => !g.unsicher);
+  const weg = sicher.reduce((n, g) => n + g.songs.length - 1, 0);
+  const offen = dopGruppen.length - sicher.length;
   box.innerHTML = '<p style="margin:0 0 8px"><b>' + dopGruppen.length + '</b> ' +
       (dopGruppen.length === 1 ? 'Lied steht' : 'Lieder stehen') + ' mehrfach im Netz · ' + weg +
-      ' ' + (weg === 1 ? 'Kopie verschwindet' : 'Kopien verschwinden') + ', alle Linien bleiben.</p>' +
+      ' ' + (weg === 1 ? 'Kopie verschwindet' : 'Kopien verschwinden') + ', alle Linien bleiben.' +
+      (offen ? '<br><span style="color:var(--ink-2)">' + offen + ' davon nur am Titel erkannt – die sind nicht angekreuzt, sieh sie dir an.</span>' : '') + '</p>' +
     '<ul class="st-list" style="max-height:min(42vh,320px)">' +
     dopGruppen.map((g, i) => {
       const bleibt = besterSong(g.songs);
       return '<li style="padding:7px 4px;border-bottom:1px solid var(--line)">' +
         '<label class="chk" style="display:flex;align-items:flex-start;gap:9px">' +
-        '<input type="checkbox" name="dop" value="' + i + '" checked>' +
+        '<input type="checkbox" name="dop" value="' + i + '"' + (g.unsicher ? '' : ' checked') + '>' +
         '<span><b>' + esc(bleibt.title || '?') + '</b>' + (bleibt.artist ? ' – ' + esc(bleibt.artist) : '') +
         '<span style="color:var(--ink-2)"> · ' + g.songs.length + ' Kopien · über ' +
-        esc(g.gruende.join(', ') || 'Name') + '</span><br>' +
+        esc(g.gruende.join(', ') || 'Name') +
+        (g.unsicher ? ' <b style="color:var(--warn,#c9a227)">· nur der Titel stimmt überein</b>' : '') + '</span><br>' +
         '<span style="color:var(--ink-2);font-size:var(--t-s)">' +
         g.songs.map(s => esc(dopZeile(s)) + (s.id === bleibt.id ? ' <b>← bleibt</b>' : '')).join('<br>') +
         '</span></span></label></li>';

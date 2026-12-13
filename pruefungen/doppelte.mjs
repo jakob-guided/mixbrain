@@ -17,45 +17,57 @@ let fehler = 0;
 /* ---------- 1. Welche Lieder gelten als dasselbe ---------- */
 {
 const S = { songs: new Map(), trans: new Map(), sets: new Map(), playlists: new Map() };
-const mod = new Function('S', src + '\nreturn { dupName, findeDoppel, besterSong, dupKern };')(S);
+const mod = new Function('S', src + '\nreturn { dupPaare, findeDoppel, besterSong, dupKern };')(S);
 
 let n = 0, schlecht = 0;
-function pruefe(was, a, b, sollZusammen){
+/* erwartet: 'zusammen' · 'getrennt' · 'unsicher' (gefunden, aber nicht angekreuzt) */
+function pruefe(was, a, b, erwartet){
   n++;
   S.songs = new Map([a, b].map((x, i) => [String(i), { id: String(i), ...x }]));
   const g = mod.findeDoppel();
-  const ist = g.length === 1;
-  if (ist !== sollZusammen){
+  const ist = !g.length ? 'getrennt' : (g[0].unsicher ? 'unsicher' : 'zusammen');
+  if (ist !== erwartet){
     schlecht++;
-    console.log('  FEHLER  ' + was + '  → ' + (ist ? 'zusammengelegt' : 'getrennt') + ', erwartet: ' + (sollZusammen ? 'zusammen' : 'getrennt'));
+    console.log('  FEHLER  ' + was + '  → ' + ist + ', erwartet: ' + erwartet);
   } else console.log('  ok      ' + was);
 }
 
-console.log('--- soll zusammen ---');
-pruefe('nur Gross/Kleinschreibung', {artist:'Dom Dolla', title:'Tell Me How You Want It'}, {artist:'dom dolla', title:'tell me how you want it'}, true);
-pruefe('feat. im Titel vs im Interpret', {artist:'Central Cee', title:'CRG (feat. Dave)'}, {artist:'Central Cee feat. Dave', title:'CRG'}, true);
-pruefe('Akzent', {artist:'Beyoncé', title:'Halo'}, {artist:'Beyonce', title:'Halo'}, true);
-pruefe('& gegen and', {artist:'Simon & Garfunkel', title:'The Boxer'}, {artist:'Simon and Garfunkel', title:'The Boxer'}, true);
-pruefe('Leerzeichen und Punkt', {artist:'R.E.M.', title:'Losing  My Religion'}, {artist:'REM', title:'Losing My Religion'}, true);
-pruefe('gleiche ISRC, anderer Titel', {artist:'A', title:'Was ganz anderes', isrc:'DEA621500001'}, {artist:'A', title:'Original Name', isrc:'DEA621500001'}, true);
-pruefe('gleicher Rekordbox-Track', {artist:'A', title:'X', rbId:'991'}, {artist:'B', title:'Y', rbId:'991'}, true);
-pruefe('gleiche Laenge', {artist:'A', title:'Song', duration:214}, {artist:'A', title:'song', duration:216}, true);
+console.log('--- soll zusammenfinden ---');
+pruefe('nur Gross/Kleinschreibung', {artist:'Dom Dolla', title:'Tell Me How You Want It'}, {artist:'dom dolla', title:'tell me how you want it'}, 'zusammen');
+pruefe('feat. im Titel vs im Interpret', {artist:'Central Cee', title:'CRG (feat. Dave)'}, {artist:'Central Cee feat. Dave', title:'CRG'}, 'zusammen');
+pruefe('Akzent', {artist:'Beyoncé', title:'Halo'}, {artist:'Beyonce', title:'Halo'}, 'zusammen');
+pruefe('& gegen and', {artist:'Simon & Garfunkel', title:'The Boxer'}, {artist:'Simon and Garfunkel', title:'The Boxer'}, 'zusammen');
+pruefe('Leerzeichen und Punkt', {artist:'R.E.M.', title:'Losing  My Religion'}, {artist:'REM', title:'Losing My Religion'}, 'zusammen');
+pruefe('gleiche ISRC, anderer Titel', {artist:'A', title:'Was ganz anderes', isrc:'DEA621500001'}, {artist:'A', title:'Original Name', isrc:'DEA621500001'}, 'zusammen');
+pruefe('gleicher Rekordbox-Track', {artist:'A', title:'X', rbId:'991'}, {artist:'B', title:'Y', rbId:'991'}, 'zusammen');
+pruefe('gleiche Laenge', {artist:'A', title:'Song', duration:214}, {artist:'A', title:'song', duration:216}, 'zusammen');
+
+console.log('--- Interpret steckt im Titel (der Fall aus Jakobs Netz) ---');
+pruefe('Titel traegt den Interpreten', {artist:'', title:'Magdalena - Tell Me How You Want It'}, {artist:'Magdalena', title:'Tell Me How You Want It'}, 'zusammen');
+pruefe('beide so geschrieben', {artist:'', title:'Larry Latenight - Addicted'}, {artist:'', title:'larry latenight - addicted'}, 'zusammen');
+pruefe('Interpret doppelt vorangestellt', {artist:'Magdalena', title:'Magdalena - Tell Me How You Want It'}, {artist:'Magdalena', title:'Tell Me How You Want It'}, 'zusammen');
 
 console.log('--- soll getrennt bleiben ---');
-pruefe('Remix', {artist:'Fred again..', title:'Rumble'}, {artist:'Fred again..', title:'Rumble (Pete Remix)'}, false);
-pruefe('Radio Edit gegen Extended', {artist:'A', title:'Song (Radio Edit)'}, {artist:'A', title:'Song (Extended Mix)'}, false);
-pruefe('Live-Fassung', {artist:'A', title:'Song'}, {artist:'A', title:'Song - Live'}, false);
-pruefe('Laenge weit auseinander', {artist:'A', title:'Song', duration:200}, {artist:'A', title:'Song', duration:380}, false);
-pruefe('zwei verschiedene ISRC', {artist:'A', title:'Song', isrc:'DEA621500001'}, {artist:'A', title:'Song', isrc:'USRC17607839'}, false);
-pruefe('anderer Interpret', {artist:'A', title:'Song'}, {artist:'B', title:'Song'}, false);
-pruefe('Platzhalter ohne Interpret', {artist:'', title:'ID'}, {artist:'', title:'ID'}, false);
-pruefe('Titel ohne Interpret, gleicher Name', {artist:'', title:'Unknown Track'}, {artist:'', title:'unknown track'}, false);
-pruefe('ohne Interpret, aber gleiche ISRC', {artist:'', title:'ID', isrc:'DEA621500001'}, {artist:'', title:'ID', isrc:'DEA621500001'}, true);
-pruefe('Instrumental', {artist:'A', title:'Song'}, {artist:'A', title:'Song (Instrumental)'}, false);
+pruefe('Remix', {artist:'Fred again..', title:'Rumble'}, {artist:'Fred again..', title:'Rumble (Pete Remix)'}, 'getrennt');
+pruefe('Radio Edit gegen Extended', {artist:'A', title:'Song (Radio Edit)'}, {artist:'A', title:'Song (Extended Mix)'}, 'getrennt');
+pruefe('Live-Fassung', {artist:'A', title:'Song'}, {artist:'A', title:'Song - Live'}, 'getrennt');
+pruefe('Bindestrich im Titel ist keine Fassung', {artist:'Jay-Z', title:'99 Problems - Live'}, {artist:'Jay-Z', title:'99 Problems'}, 'getrennt');
+pruefe('verschiedene Interpreten im Titel', {artist:'', title:'Peggy Gou - Starry Night'}, {artist:'', title:'Jamie xx - Starry Night'}, 'getrennt');
+pruefe('Laenge weit auseinander', {artist:'A', title:'Song', duration:200}, {artist:'A', title:'Song', duration:380}, 'getrennt');
+pruefe('zwei verschiedene ISRC', {artist:'A', title:'Song', isrc:'DEA621500001'}, {artist:'A', title:'Song', isrc:'USRC17607839'}, 'getrennt');
+pruefe('anderer Interpret', {artist:'A', title:'Song'}, {artist:'B', title:'Song'}, 'getrennt');
+pruefe('Instrumental', {artist:'A', title:'Song'}, {artist:'A', title:'Song (Instrumental)'}, 'getrennt');
+pruefe('Platzhalter ID', {artist:'', title:'ID'}, {artist:'', title:'ID'}, 'getrennt');
+pruefe('zu kurzer Titel allein', {artist:'', title:'FWU'}, {artist:'', title:'fwu'}, 'getrennt');
 
-console.log('\n' + (n - schlecht) + ' von ' + n + ' richtig');
+console.log('--- gefunden, aber nicht angekreuzt ---');
+pruefe('nur der Titel stimmt', {artist:'', title:'Unknown Track'}, {artist:'', title:'unknown track'}, 'unsicher');
+pruefe('nur der Titel, laenger', {artist:'', title:'Everything She Wants'}, {artist:'', title:'everything she wants'}, 'unsicher');
+pruefe('Titel allein, aber gleiche ISRC zaehlt mehr', {artist:'', title:'ID', isrc:'DEA621500001'}, {artist:'', title:'ID', isrc:'DEA621500001'}, 'zusammen');
+
+console.log('');
+console.log((n - schlecht) + ' von ' + n + ' richtig');
 fehler += schlecht;
-
 }
 
 /* ---------- 2. Was beim Zusammenlegen passiert ---------- */
