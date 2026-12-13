@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mixbrain</title>
 <meta name="description" content="Jakobs DJ-Brain: Songs, Übergänge, Sets.">
-<link rel="manifest" href="manifest.webmanifest?v=20261213-174821">
+<link rel="manifest" href="manifest.webmanifest?v=20261213-175130">
 <meta name="theme-color" content="#1d1d1f">
 <!-- Ohne diese startet iOS die Seite vom Home-Bildschirm in Safari mit
      Adressleiste statt im Vollbild.
@@ -21,8 +21,8 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <!-- Der Datenspeicher muss stehen, bevor die Seite unten boot() ruft. -->
-<script src="konfig.js?v=20261213-174821"></script>
-<script src="speicher-supabase.js?v=20261213-174821"></script>
+<script src="konfig.js?v=20261213-175130"></script>
+<script src="speicher-supabase.js?v=20261213-175130"></script>
 </head>
 <body>
 <style>
@@ -810,7 +810,7 @@ const LS_KEY = 'mixbrain-v1';
 
 /* Stand dieser Seite. Setzt `stempeln.sh` beim Veröffentlichen; 'dev' heißt
    ungestempelt und schaltet die Selbstaktualisierung ab. */
-const SEITE = '20261213-174821';
+const SEITE = '20261213-175130';
 
 function loadLocal(){
   try {
@@ -2968,17 +2968,18 @@ function dupKern(text){
 const TRENNER = /\s+[-–—]\s+/;
 function dupPaare(s){
   const a = dupKern(s.artist), t = dupKern(s.title);
-  const teile = String(s.title || '').split(TRENNER);
   const paare = [];
-  if (a && t){
-    paare.push(a + '|' + t);
-    // „Magdalena“ + „Magdalena - Tell Me …“: den vorangestellten Interpreten abziehen
-    if (teile.length > 1 && dupKern(teile[0]) === a){
-      const rest = dupKern(teile.slice(1).join(' - '));
-      if (rest) paare.push(a + '|' + rest);
-    }
-  } else if (!a && t && teile.length > 1){
+  if (a && t) paare.push(a + '|' + t);
+  // Auch wenn das Interpretenfeld gefüllt ist, muss der Titel aufgeteilt werden:
+  // bei Importen steht dort oft der Uploader oder das Label („Diynamic Music“),
+  // während der wirkliche Interpret vorn im Titel steht. Genau so standen
+  // „Magdalena / Tell Me How You Want It“ und „Diynamic Music / Magdalena - Tell
+  // Me How You Want It“ als zwei Lieder im Netz.
+  const teile = String(s.title || '').split(TRENNER);
+  if (teile.length > 1){
     const la = dupKern(teile[0]), lt = dupKern(teile.slice(1).join(' - '));
+    // Der linke Teil muss als Interpretenname durchgehen können. „Song - Live“
+    // zerfällt dadurch nicht: „song|live“ trifft auf nichts.
     if (la && lt) paare.push(la + '|' + lt);
   }
   return paare;

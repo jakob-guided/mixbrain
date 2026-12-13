@@ -45,6 +45,7 @@ pruefe('gleiche Laenge', {artist:'A', title:'Song', duration:214}, {artist:'A', 
 console.log('--- Interpret steckt im Titel (der Fall aus Jakobs Netz) ---');
 pruefe('Titel traegt den Interpreten', {artist:'', title:'Magdalena - Tell Me How You Want It'}, {artist:'Magdalena', title:'Tell Me How You Want It'}, 'zusammen');
 pruefe('beide so geschrieben', {artist:'', title:'Larry Latenight - Addicted'}, {artist:'', title:'larry latenight - addicted'}, 'zusammen');
+pruefe('Label im Interpretenfeld (Jakobs echter Fall)', {artist:'Magdalena', title:'Tell Me How You Want It'}, {artist:'Diynamic Music', title:'Magdalena - Tell Me How You Want It'}, 'zusammen');
 pruefe('Interpret doppelt vorangestellt', {artist:'Magdalena', title:'Magdalena - Tell Me How You Want It'}, {artist:'Magdalena', title:'Tell Me How You Want It'}, 'zusammen');
 
 console.log('--- soll getrennt bleiben ---');
