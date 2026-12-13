@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mixbrain</title>
 <meta name="description" content="Jakobs DJ-Brain: Songs, Übergänge, Sets.">
-<link rel="manifest" href="manifest.webmanifest?v=20261213-205146">
+<link rel="manifest" href="manifest.webmanifest?v=20261213-205944">
 <meta name="theme-color" content="#1d1d1f">
 <!-- Ohne diese startet iOS die Seite vom Home-Bildschirm in Safari mit
      Adressleiste statt im Vollbild.
@@ -21,8 +21,8 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <!-- Der Datenspeicher muss stehen, bevor die Seite unten boot() ruft. -->
-<script src="konfig.js?v=20261213-205146"></script>
-<script src="speicher-supabase.js?v=20261213-205146"></script>
+<script src="konfig.js?v=20261213-205944"></script>
+<script src="speicher-supabase.js?v=20261213-205944"></script>
 </head>
 <body>
 <style>
@@ -810,7 +810,7 @@ const LS_KEY = 'mixbrain-v1';
 
 /* Stand dieser Seite. Setzt `stempeln.sh` beim Veröffentlichen; 'dev' heißt
    ungestempelt und schaltet die Selbstaktualisierung ab. */
-const SEITE = '20261213-205146';
+const SEITE = '20261213-205944';
 
 function loadLocal(){
   try {
@@ -906,13 +906,14 @@ async function boot(){
           if (!lease.acquired) continue;
           const snap = await ref.get(); if (!snap.exists) continue;
           const p = snap.data() || {};
-          const r1 = (p.tracks && p.tracks.length) ? await importRbLibrary(p.tracks, false) : { matched: 0 };
+          const r1 = (p.tracks && p.tracks.length) ? await importRbLibrary(p.tracks, true) : { matched: 0, created: 0 };
           const r2 = (p.transitions && p.transitions.length) ? await importKnopf(p.transitions) : { trans: 0, songs: 0 };
           const r3 = (p.djSongs && p.djSongs.length) ? await importDjSongs(p.djSongs, p.liste) : null;
           const r4 = (p.spotifySongs && p.spotifySongs.length) ? await importSpotifySongs(p.spotifySongs, p.liste) : null;
           await ref.delete();
           const parts = [];
           if (r1.updated) parts.push(`Rekordbox: ${r1.updated} Songs mit echten Werten`);
+          if (r1.created) parts.push(`${r1.created} neue Songs aus Rekordbox`);
           if (r2.trans) parts.push(`${r2.trans} neue Übergänge`);
           if (r3 && (r3.neu || r3.keinPlatz)) parts.push(`DJ-Sets: ${r3.neu} Songs dazu`
             + (r3.keinPlatz ? ` · für ${r3.keinPlatz} war kein Platz` : ''));
@@ -1112,16 +1113,17 @@ function knopfMelden(){
    auseinander, die dasselbe tun sollen. */
 async function paketUebernehmen(p){
   if (!p || p.nothing) return { nichts: true, trans: 0, songs: 0, werte: 0 };
-  const r1 = (p.tracks && p.tracks.length) ? await importRbLibrary(p.tracks, false) : { matched: 0, updated: 0 };
+  const r1 = (p.tracks && p.tracks.length) ? await importRbLibrary(p.tracks, true) : { matched: 0, updated: 0, created: 0 };
   const r2 = (p.transitions && p.transitions.length) ? await importKnopf(p.transitions) : { trans: 0, songs: 0 };
   await knopfRuf('/ack', { method: 'POST', body: JSON.stringify({ id: p.id }) });
-  return { nichts: false, trans: r2.trans, songs: r2.songs, werte: r1.updated };
+  return { nichts: false, trans: r2.trans, songs: r2.songs, werte: r1.updated, rbNeu: r1.created };
 }
 
 const abgleichWorte = r => {
   const t = [];
   if (r.trans) t.push(`${r.trans} ${r.trans === 1 ? 'neuer Übergang' : 'neue Übergänge'}`);
   if (r.werte) t.push(`${r.werte} Songs mit echten Rekordbox-Werten`);
+  if (r.rbNeu) t.push(`${r.rbNeu} ${r.rbNeu === 1 ? 'neuer Song' : 'neue Songs'} aus Rekordbox`);
   if (r.songs) t.push(`${r.songs} ${r.songs === 1 ? 'neuer Song' : 'neue Songs'}`);
   return t.join(' · ');
 };
@@ -2618,6 +2620,11 @@ function rbMatch(t, songs, idx){
   }
   return best;
 }
+/* Was Rekordbox selbst mitbringt und nie ein Lied von dir ist.
+   Beide Bedingungen müssen stimmen, damit nichts Echtes hängen bleibt. */
+const rbMuell = t => /^demo track\s*\d*$/i.test(String(t.title || '').trim())
+                  && /loopmasters/i.test(String(t.artist || ''));
+
 /* Rekordbox-Bibliothek: echte BPM/Tonart in Mixbrain übernehmen */
 async function importRbLibrary(tracks, createMissing, onProg){
   const songs = [...S.songs.values()];
@@ -2626,10 +2633,19 @@ async function importRbLibrary(tracks, createMissing, onProg){
   // vorkommt, ihn zweimal an.
   const vorgemerkt = new Set();
   const reg = rbIndex(songs);
+  // Zweiter Fund-Weg, nur fürs Anlegen: dieselbe Regel, nach der „Doppelte“
+  // zusammenlegt. rbMatch vergleicht Wortmengen und findet ein Lied nicht
+  // wieder, wenn bei dir der SoundCloud-Kanal im Interpretenfeld steht. Ohne
+  // das hier käme der Track als neuer Song dazu und stünde doppelt im Netz.
+  const nachSchluessel = new Map();
+  if (createMissing) for (const x of songs)
+    for (const k of dupPaare(x)) if (!nachSchluessel.has(k)) nachSchluessel.set(k, x);
   const jobs = []; let matched = 0, created = 0;
   for (const t of tracks){
     const vals = { bpm: t.bpm || null, key: toCamelot(t.key) };
-    const s = rbMatch(t, songs, reg);
+    let s = rbMatch(t, songs, reg);
+    if (!s && createMissing)
+      for (const k of dupPaare(t)){ const f = nachSchluessel.get(k); if (f){ s = f; break; } }
     if (s){
       matched++;
       const { id, ...rest } = s;
@@ -2647,10 +2663,12 @@ async function importRbLibrary(tracks, createMissing, onProg){
       if (t.werteQuelle && (vals.bpm || vals.key)) upd.bpmKeySource = t.werteQuelle;
       if (t.scId) upd.scId = t.scId;
       if (JSON.stringify(upd) !== JSON.stringify(rest)) jobs.push(() => put('songs', id, upd));
-    } else if (createMissing && t.title){
-      const marke = t.rbId ? 'rb:' + t.rbId : nameKey(t);
-      if (vorgemerkt.has(marke)) continue;
-      vorgemerkt.add(marke);
+    } else if (createMissing && t.title && !rbMuell(t)){
+      // Innerhalb eines Pakets genauso: in Jakobs Rekordbox steht „Cheetah
+      // Print“ viermal. Ohne die Doppel-Schlüssel kämen vier Knoten ins Netz.
+      const marken = [t.rbId ? 'rb:' + t.rbId : nameKey(t), ...dupPaare(t)];
+      if (marken.some(m => vorgemerkt.has(m))) continue;
+      for (const m of marken) vorgemerkt.add(m);
       created++;
       jobs.push(() => put('songs', null, { title: t.title, artist: t.artist || '', bpm: vals.bpm, key: vals.key, genre: '', energy: 5, notes: '',
         cues: [], rbId: t.rbId || '', scId: t.scId || '', duration: t.duration || null, source: 'Rekordbox', lists: ['Rekordbox'],
