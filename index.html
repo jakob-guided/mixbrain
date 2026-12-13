@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mixbrain</title>
 <meta name="description" content="Jakobs DJ-Brain: Songs, Übergänge, Sets.">
-<link rel="manifest" href="manifest.webmanifest?v=20261213-175130">
+<link rel="manifest" href="manifest.webmanifest?v=20261213-182918">
 <meta name="theme-color" content="#1d1d1f">
 <!-- Ohne diese startet iOS die Seite vom Home-Bildschirm in Safari mit
      Adressleiste statt im Vollbild.
@@ -21,8 +21,8 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <!-- Der Datenspeicher muss stehen, bevor die Seite unten boot() ruft. -->
-<script src="konfig.js?v=20261213-175130"></script>
-<script src="speicher-supabase.js?v=20261213-175130"></script>
+<script src="konfig.js?v=20261213-182918"></script>
+<script src="speicher-supabase.js?v=20261213-182918"></script>
 </head>
 <body>
 <style>
@@ -810,7 +810,7 @@ const LS_KEY = 'mixbrain-v1';
 
 /* Stand dieser Seite. Setzt `stempeln.sh` beim Veröffentlichen; 'dev' heißt
    ungestempelt und schaltet die Selbstaktualisierung ab. */
-const SEITE = '20261213-175130';
+const SEITE = '20261213-182918';
 
 function loadLocal(){
   try {
@@ -3117,6 +3117,20 @@ function verschmelzeSongs(bleibt, rest){
   return out;
 }
 
+/* Fallen zwei Linien auf dasselbe Paar, bleibt eine - aber der Inhalt beider.
+   Die Verbindung selbst geht dabei nie verloren, und die Richtung erst recht
+   nicht: der Schlüssel ist „von>nach“, A→B und B→A sind zwei Einträge. */
+function verschmelzeUebergaenge(a, b){
+  const out = { ...a };
+  if (b.status === 'sitzt') out.status = 'sitzt';
+  const r = Math.max(Number(a.rating) || 0, Number(b.rating) || 0);
+  if (r) out.rating = r;
+  for (const f of ['technique', 'cue']) if (!out[f] && b[f]) out[f] = b[f];
+  if (b.notes && !String(out.notes || '').includes(b.notes))
+    out.notes = out.notes ? out.notes + ' · ' + b.notes : b.notes;
+  return out;
+}
+
 const besserUebergang = (a, b) => {
   const p = t => (t.status === 'sitzt' ? 10 : 0) + (Number(t.rating) || 0) +
                  (t.technique ? 1 : 0) + (t.notes ? 1 : 0) + (t.cue ? 1 : 0);
@@ -3146,10 +3160,12 @@ async function legeDoppelZusammen(gruppen, onProg){
     if (!f || !z || f === z){ fort.push(t.id); schleifen++; continue; }
     const k = f + '>' + z, da = ziel.get(k);
     if (!da){ ziel.set(k, { t, f, z }); continue; }
-    if (besserUebergang(t, da.t) === t){ fort.push(da.t.id); ziel.set(k, { t, f, z }); }
-    else fort.push(t.id);
+    const sieger = besserUebergang(t, da.t), verlierer = sieger === t ? da.t : t;
+    fort.push(verlierer.id);
+    const { id: _s, ...inhalt } = verschmelzeUebergaenge(sieger, verlierer);
+    ziel.set(k, { t: { id: sieger.id, ...inhalt }, f, z, verschmolzen: true });
   }
-  const zuSchreiben = [...ziel.values()].filter(x => x.f !== x.t.from || x.z !== x.t.to);
+  const zuSchreiben = [...ziel.values()].filter(x => x.f !== x.t.from || x.z !== x.t.to || x.verschmolzen);
   const gesamt = zuSchreiben.length + fort.length + weg.length;
   let getan = 0;
   const melde = () => onProg && onProg(++getan, gesamt);

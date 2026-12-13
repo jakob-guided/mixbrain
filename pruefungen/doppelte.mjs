@@ -120,6 +120,27 @@ pruef('Linien insgesamt', S.trans.size, 2);
 pruef('Set zeigt auf den Bleibenden', S.sets.get('set1').songs, ['s1','s3','s1']);
 pruef('Pfad mitgezogen', ui.trail, ['s1','s3']);
 
+// Richtung: A→B und B→A sind zwei Wege und muessen beide ueberleben
+S.songs = new Map(Object.entries({
+  r1: { id:'r1', artist:'Magdalena', title:'Tell Me How You Want It', rbId:'7' },
+  r2: { id:'r2', artist:'Diynamic Music', title:'Magdalena - Tell Me How You Want It' },
+  r3: { id:'r3', artist:'Fred again..', title:'Rumble' },
+}));
+S.trans = new Map(Object.entries({
+  h1: { id:'h1', from:'r1', to:'r3', status:'sitzt', rating:4 },          // hin
+  h2: { id:'h2', from:'r3', to:'r2', status:'uebe',  rating:2, notes:'Echo Out' }, // zurueck, auf die Kopie
+  h3: { id:'h3', from:'r3', to:'r1', status:'uebe',  rating:5, technique:'EQ-Swap' }, // faellt mit h2 zusammen
+}));
+S.sets = new Map(); ui.trail = [];
+await mod.legeDoppelZusammen(mod.findeDoppel());
+const wege = [...S.trans.values()].map(t => t.from + '>' + t.to).sort();
+const bleibt = [...S.songs.keys()][0];
+pruef('beide Richtungen ueberleben', wege, [bleibt + '>r3', 'r3>' + bleibt]);
+const rueck = [...S.trans.values()].find(t => t.to === bleibt);
+pruef('Bewertung der besseren Linie', rueck.rating, 5);
+pruef('Technik der besseren bleibt', rueck.technique, 'EQ-Swap');
+pruef('Notiz der anderen geht nicht verloren', String(rueck.notes || '').includes('Echo Out'), true);
+
 // Der Interpret darf nach dem Zusammenlegen nicht doppelt dastehen
 S.songs = new Map(Object.entries({
   a1: { id:'a1', artist:'', title:'Magdalena - Tell Me How You Want It', rbId:'42' },
