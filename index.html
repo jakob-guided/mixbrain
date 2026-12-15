@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mixbrain</title>
 <meta name="description" content="Jakobs DJ-Brain: Songs, Übergänge, Sets.">
-<link rel="manifest" href="manifest.webmanifest?v=20261213-230119">
+<link rel="manifest" href="manifest.webmanifest?v=20261215-192844">
 <meta name="theme-color" content="#1d1d1f">
 <!-- Ohne diese startet iOS die Seite vom Home-Bildschirm in Safari mit
      Adressleiste statt im Vollbild.
@@ -21,8 +21,8 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <!-- Der Datenspeicher muss stehen, bevor die Seite unten boot() ruft. -->
-<script src="konfig.js?v=20261213-230119"></script>
-<script src="speicher-supabase.js?v=20261213-230119"></script>
+<script src="konfig.js?v=20261215-192844"></script>
+<script src="speicher-supabase.js?v=20261215-192844"></script>
 </head>
 <body>
 <style>
@@ -400,6 +400,8 @@
      Vorher war er auf 70 % abgeblendet und kam erst beim Überfahren heraus –
      genau der Knopf, den man für nicht vorhanden hält. Beim Überfahren der
      Zeile nimmt er die Akzentfarbe an, unterm Zeiger füllt er sich ganz. */
+  .rb-paar{flex:none;display:flex;gap:4px;margin-right:10px}
+  .rb-paar .rb-knopf{margin-right:0}
   .rb-knopf{flex:none;margin-right:10px;border:1px solid var(--line-2);background:var(--bg);
     color:var(--ink-2);border-radius:var(--r-pille);padding:5px 14px;font-size:var(--t-s);font-weight:500;
     line-height:1.4;cursor:pointer;white-space:nowrap;
@@ -815,7 +817,7 @@ const LS_KEY = 'mixbrain-v1';
 
 /* Stand dieser Seite. Setzt `stempeln.sh` beim Veröffentlichen; 'dev' heißt
    ungestempelt und schaltet die Selbstaktualisierung ab. */
-const SEITE = '20261213-230119';
+const SEITE = '20261215-192844';
 
 function loadLocal(){
   try {
@@ -4342,28 +4344,40 @@ function rbKnopf(s){
   const cur = mixCur();
   if (!rb.moeglich || !cur || !s || s.id === cur.id) return '';
   const laeuft = rb.laeuft === s.id;
-  // Ein Klick legt den Übergang auf die Decks: der Song, auf dem du stehst,
-  // nach links, der angeklickte nach rechts. Ein einzelnes Deck wählst du
-  // oben am Track selbst – dafür braucht es hier keine Betriebsart.
-  return `<button class="rb-knopf ${laeuft ? 'laeuft' : ''}" data-rb="${esc(s.id)}" ${rb.laeuft ? 'disabled' : ''}
-    title="${esc(`„${s.title}" auf das Deck legen, auf dem gerade nichts läuft`)}">${laeuft ? 'lädt …' : 'Aufs freie Deck'}</button>`;
+  // Du sagst, auf welches Deck. Vorher suchte sich der Knopf selbst eines aus –
+  // das war dann irgendeines, und auf einem Deck mit einem fertig vorbereiteten
+  // Song landete nie etwas. Ein belegtes, aber stehendes Deck darfst du
+  // überschreiben; nur ein laufendes bleibt tabu.
+  if (laeuft) return `<span class="rb-paar"><button class="rb-knopf laeuft" disabled>lädt …</button></span>`;
+  return `<span class="rb-paar">${[1, 2].map(n => `<button class="rb-knopf" data-rb="${esc(s.id)}" data-rb-ziel="${n}"
+    ${rb.laeuft ? 'disabled' : ''}
+    title="${esc(`„${s.title}" auf Deck ${n} legen`)}">Deck ${n}</button>`).join('')}</span>`;
 }
 
-async function rbLaden(zielId){
+async function rbLaden(zielId, deck){
   const cur = mixCur(), ziel = S.songs.get(zielId);
   if (!ziel || rb.laeuft) return;
   rb.laeuft = zielId; renderMix();
-  // Nur der vorgeschlagene Song, und ohne Deck-Angabe: der Knopf sucht sich das
-  // Deck, auf dem nichts läuft. Vorher wurden beide Songs auf Deck 1 und 2
-  // gelegt – das traf beim Auflegen zwangsläufig ein spielendes Deck.
-  const songs = [{ title: ziel.title, artist: ziel.artist || '', bpm: ziel.bpm || null }];
+  // Das Deck kommt vom angeklickten Knopf. Ohne Angabe sucht die Brücke weiter
+  // selbst eines, das stillsteht – das ist jetzt aber nur noch der Notfall.
+  // rbId und rbTitel müssen mit – genau wie bei den einzelnen Deck-Knöpfen.
+  // Ohne sie sucht Rekordbox nach dem berichtigten Titel, den es dort gar nicht
+  // gibt: seit der Interpreten-Aufräumung heißt „Magdalena - Tell Me How You
+  // Want It" hier nur noch „Tell Me How You Want It". Dieser Weg hatte die
+  // Absicherung nie, der Knopf „Aufs freie Deck" lief deshalb ins Leere.
+  const songs = [{ title: ziel.title, artist: ziel.artist || '', bpm: ziel.bpm || null,
+                   rbId: ziel.rbId || '', rbTitel: ziel.rbTitel || '',
+                   deck: Number(deck) || null }];
   try {
     const d = await knopfRuf('/rekordbox/laden', {
       method: 'POST', body: JSON.stringify({ songs })
     });
-    const dabei = (d.geladen || [])[0];
+    const dabei = (d.geladen || [])[0], daneben = (d.daneben || [])[0];
     if (d.fehler) toast(d.fehler);
     else if (dabei) toast(`„${dabei.titel}" liegt auf Deck ${dabei.deck}`);
+    // Die Brücke sagt, woran es lag – „auf diesem Deck läuft gerade Musik"
+    // zum Beispiel. Das stand vorher nirgends, es kam immer derselbe Satz.
+    else if (daneben && daneben.grund) toast(`Deck ${daneben.deck}: ${daneben.grund}`);
     else toast(`Rekordbox findet „${ziel.title}" nicht – steht er dort unter einem anderen Titel?`);
   } catch (e){
     toast('Der Mixbrain-Knopf antwortet nicht: ' + String(e && e.message || e));
@@ -5263,7 +5277,7 @@ document.getElementById('mixview').addEventListener('keydown', e => {
   }
 });
 document.getElementById('mixview').addEventListener('click', async e => {
-  const rbk = e.target.closest('[data-rb]'); if (rbk){ rbLaden(rbk.dataset.rb); return; }
+  const rbk = e.target.closest('[data-rb]'); if (rbk){ rbLaden(rbk.dataset.rb, rbk.dataset.rbZiel); return; }
   const rdk = e.target.closest('[data-rb-deck]');
   if (rdk){ rbLadenEinzeln(rdk.dataset.rbSong, +rdk.dataset.rbDeck); return; }
   const dz = e.target.closest('[data-deck-song]');
