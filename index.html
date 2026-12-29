@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mixbrain</title>
 <meta name="description" content="Jakobs DJ-Brain: Songs, Übergänge, Sets.">
-<link rel="manifest" href="manifest.webmanifest?v=20261215-192844">
+<link rel="manifest" href="manifest.webmanifest?v=20261229-170238">
 <meta name="theme-color" content="#1d1d1f">
 <!-- Ohne diese startet iOS die Seite vom Home-Bildschirm in Safari mit
      Adressleiste statt im Vollbild.
@@ -21,8 +21,8 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <!-- Der Datenspeicher muss stehen, bevor die Seite unten boot() ruft. -->
-<script src="konfig.js?v=20261215-192844"></script>
-<script src="speicher-supabase.js?v=20261215-192844"></script>
+<script src="konfig.js?v=20261229-170238"></script>
+<script src="speicher-supabase.js?v=20261229-170238"></script>
 </head>
 <body>
 <style>
@@ -817,7 +817,7 @@ const LS_KEY = 'mixbrain-v1';
 
 /* Stand dieser Seite. Setzt `stempeln.sh` beim Veröffentlichen; 'dev' heißt
    ungestempelt und schaltet die Selbstaktualisierung ab. */
-const SEITE = '20261215-192844';
+const SEITE = '20261229-170238';
 
 function loadLocal(){
   try {
@@ -1122,8 +1122,11 @@ async function paketUebernehmen(p){
   if (!p || p.nothing) return { nichts: true, trans: 0, songs: 0, werte: 0 };
   const r1 = (p.tracks && p.tracks.length) ? await importRbLibrary(p.tracks, true) : { matched: 0, updated: 0, created: 0 };
   const r2 = (p.transitions && p.transitions.length) ? await importKnopf(p.transitions) : { trans: 0, songs: 0 };
-  await knopfRuf('/ack', { method: 'POST', body: JSON.stringify({ id: p.id }) });
-  return { nichts: false, trans: r2.trans, songs: r2.songs, werte: r1.updated, rbNeu: r1.created };
+  const r3 = (p.kandidaten && p.kandidaten.length) ? await importKandidaten(p.kandidaten) : { neu: 0, ids: [] };
+  // Die Kandidaten werden einzeln bestätigt: eine ältere Seite kennt sie nicht
+  // und würde sie sonst mit dem Paket abhaken, ohne sie je einzutragen.
+  await knopfRuf('/ack', { method: 'POST', body: JSON.stringify({ id: p.id, kandidaten: r3.ids }) });
+  return { nichts: false, trans: r2.trans, songs: r2.songs, werte: r1.updated, rbNeu: r1.created, kand: r3.neu };
 }
 
 const abgleichWorte = r => {
@@ -1132,6 +1135,7 @@ const abgleichWorte = r => {
   if (r.werte) t.push(`${r.werte} Songs mit echten Rekordbox-Werten`);
   if (r.rbNeu) t.push(`${r.rbNeu} ${r.rbNeu === 1 ? 'neuer Song' : 'neue Songs'} aus Rekordbox`);
   if (r.songs) t.push(`${r.songs} ${r.songs === 1 ? 'neuer Song' : 'neue Songs'}`);
+  if (r.kand) t.push(`${r.kand} ${r.kand === 1 ? 'Vorschlag' : 'Vorschläge'} von Instagram`);
   return t.join(' · ');
 };
 
@@ -3525,6 +3529,7 @@ function importDialog(){
       <button type="button" role="tab" aria-selected="false" data-tab="sp">Spotify</button>
       <button type="button" role="tab" aria-selected="false" data-tab="sc">SoundCloud</button>
       <button type="button" role="tab" aria-selected="false" data-tab="txt">Liste einfügen</button>
+      <button type="button" role="tab" aria-selected="false" data-tab="ig">Instagram</button>
       <button type="button" role="tab" aria-selected="false" data-tab="dj">DJ-Sets</button>
       <button type="button" role="tab" aria-selected="false" data-tab="dop">Doppelte</button>
       <button type="button" role="tab" aria-selected="false" data-tab="int">Interpreten</button>
@@ -3562,6 +3567,7 @@ Kaso - Späti Gold, 87, 4A, Hip-Hop</pre>
       <label class="f">Deine Liste<textarea class="field" id="imp" name="imp" rows="7" style="font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:var(--t-xs)"></textarea></label>
       <p id="imp-prev" class="hint" style="margin:0"></p>
     </div>
+    <div data-pane="ig" hidden style="display:grid;gap:12px"><div id="igBox" style="display:grid;gap:12px"></div></div>
     <div data-pane="dj" hidden style="display:grid;gap:12px"><div id="djBox" style="display:grid;gap:12px"></div></div>
     <div data-pane="int" hidden style="display:grid;gap:12px">
       <p style="margin:0;color:var(--ink-2)">Bei SoundCloud lädt nicht der Künstler hoch, sondern der Kanal des Labels. Mixbrain und Rekordbox übernehmen den Kanalnamen als Interpret – der wirkliche Interpret bleibt vorn im Titel stehen.</p>
@@ -3579,6 +3585,7 @@ Kaso - Späti Gold, 87, 4A, Hip-Hop</pre>
   </form>`, async (fd, form) => {
     const tab = form.querySelector('[aria-selected="true"]').dataset.tab;
     if (tab === 'sp') return;                 // hier wird nichts importiert, nur verbunden
+    if (tab === 'ig') return false;              // jede Zeile hat ihre eigenen Knöpfe
     if (tab === 'dj') return;                 // die Songs kommen über den Posteingang
     const err = form.querySelector('.err'), prog = form.querySelector('#impProg');
     const fail = m => { err.textContent = m; err.hidden = false; return false; };
@@ -3652,12 +3659,13 @@ Kaso - Späti Gold, 87, 4A, Hip-Hop</pre>
     if (b.dataset.tab === 'sc') scInit(form);
     else if (b.dataset.tab === 'sp') spInit(form);
     else if (b.dataset.tab === 'dj') djInit(form);
+    else if (b.dataset.tab === 'ig') igInit(form);
     else if (b.dataset.tab === 'dop') dopInit(form);
     else if (b.dataset.tab === 'int') intInit(form);
     if (b.dataset.tab === 'dop') go.textContent = 'Zusammenlegen';
     else if (b.dataset.tab === 'int') go.textContent = 'Übernehmen';
     else if (b.dataset.tab !== 'sc' && b.dataset.tab !== 'sp') go.textContent = 'Importieren';
-    go.hidden = b.dataset.tab === 'dj';
+    go.hidden = b.dataset.tab === 'dj' || b.dataset.tab === 'ig';
   }));
   const pick = form.querySelector('#rbPick'), go = form.querySelector('#impGo');
   // Zustand der lokalen Brücke zeigen und live aktuell halten
@@ -5174,37 +5182,22 @@ async function kandUebernehmen(id){
       toast('Im Brain – steht auf „Übe ich"');
     }
     await del('kandidaten', id);
-    if ($dlg.open) kandidatenDialog(true);
+    kandNeuZeichnen();
   } catch (e){ toast(explainErr(e)); }
 }
 
 async function kandVerwerfen(id){
-  try { await del('kandidaten', id); if ($dlg.open) kandidatenDialog(true); }
+  try { await del('kandidaten', id); kandNeuZeichnen(); }
   catch (e){ toast(explainErr(e)); }
 }
 
 function kandidatenDialog(neuZeichnen){
+  const idx = rbIndex([...S.songs.values()]);   // einmal je Liste, nicht je Zeile
   const arr = [...S.kandidaten.values()].sort((a, b) => (a.stand || '').localeCompare(b.stand || ''));
-  const nk = s => (s && (s.title || s.titel) || '').trim();
-  const zeile = k => {
-    const vonDa = !!(nk(k.von) && (rbMatch({ title: nk(k.von), artist: (k.von.artist || ''), rbId: '', duration: null }, [...S.songs.values()])));
-    const nachDa = !!(nk(k.nach) && (rbMatch({ title: nk(k.nach), artist: (k.nach.artist || ''), rbId: '', duration: null }, [...S.songs.values()])));
-    const fehlt = [!vonDa ? nk(k.von) : '', !nachDa ? nk(k.nach) : ''].filter(Boolean);
-    return `<li class="set-z">
-      <div class="set-o" style="cursor:default">
-        <b>${esc(nk(k.von) || '?')} → ${esc(nk(k.nach) || '?')}</b>
-        <small>${esc([k.von && k.von.artist, k.nach && k.nach.artist].filter(Boolean).join(' → '))}</small>
-        <small class="set-t">${esc([k.quelle, k.notiz, k.typ === 'mashup' ? 'Mashup' : ''].filter(Boolean).join(' · '))}${
-          fehlt.length ? ` · <span style="color:var(--l-in)">legt ${fehlt.length === 1 ? 'einen Song' : 'zwei Songs'} neu an</span>` : ''}</small>
-      </div>
-      ${k.url ? `<a class="btn muted" href="${esc(k.url)}" target="_blank" rel="noopener noreferrer" title="Quelle ansehen">↗</a>` : ''}
-      <button class="btn line" data-kand-ja="${esc(k.id)}">Übernehmen</button>
-      <button class="btn muted" data-kand-nein="${esc(k.id)}">Verwerfen</button></li>`;
-  };
   const html = `<form>
     <h2>Potenzielle Übergänge</h2>
     <p class="sub-line">Von außen vorgemerkt. Erst „Übernehmen" macht daraus eine Linie in deinem Netz – bis dahin zählt nichts davon zu deinem Können.</p>
-    ${arr.length ? `<ul class="set-liste">${arr.map(zeile).join('')}</ul>`
+    ${arr.length ? `<ul class="set-liste">${arr.map(k => kandZeile(k, idx)).join('')}</ul>`
                  : '<p class="empty">Nichts vorgemerkt.</p>'}
     <div class="dlg-actions"><button type="button" class="btn muted" data-close>Schließen</button></div>
   </form>`;
@@ -5216,6 +5209,67 @@ function kandidatenDialog(neuZeichnen){
   }
   openDlg(html, () => false);
   verdrahteKandidaten();
+}
+
+/* Eine Zeile der Vorschlagsliste – im eigenen Dialog und im Reiter „Instagram". */
+function kandZeile(k, idx){
+  const nk = s => (s && (s.title || s.titel) || '').trim();
+  const vonDa = !!(nk(k.von) && (rbMatch({ title: nk(k.von), artist: (k.von.artist || ''), rbId: '', duration: null }, null, idx)));
+  const nachDa = !!(nk(k.nach) && (rbMatch({ title: nk(k.nach), artist: (k.nach.artist || ''), rbId: '', duration: null }, null, idx)));
+  const fehlt = [!vonDa ? nk(k.von) : '', !nachDa ? nk(k.nach) : ''].filter(Boolean);
+  return `<li class="set-z">
+    <div class="set-o" style="cursor:default">
+      <b>${esc(nk(k.von) || '?')} → ${esc(nk(k.nach) || '?')}</b>
+      <small>${esc([k.von && k.von.artist, k.nach && k.nach.artist].filter(Boolean).join(' → '))}</small>
+      <small class="set-t" style="white-space:normal">${esc([k.quelle, k.notiz, k.typ === 'mashup' ? 'Mashup' : ''].filter(Boolean).join(' · '))}${
+        fehlt.length ? ` · <span style="color:var(--l-in)">legt ${fehlt.length === 1 ? 'einen Song' : 'zwei Songs'} neu an</span>` : ''}</small>
+    </div>
+    ${k.url ? `<a class="btn muted" href="${esc(k.url)}" target="_blank" rel="noopener noreferrer" title="Quelle ansehen">↗</a>` : ''}
+    <button type="button" class="btn line" data-kand-ja="${esc(k.id)}">Übernehmen</button>
+    <button type="button" class="btn muted" data-kand-nein="${esc(k.id)}">Verwerfen</button></li>`;
+}
+
+/* Nach „Übernehmen" oder „Verwerfen" die Liste neu zeichnen, die offen ist. */
+function kandNeuZeichnen(){
+  if (!$dlg.open) return;
+  if ($dlg.querySelector('#igBox')) igZeichnen(); else kandidatenDialog(true);
+}
+
+/* Reiter „Instagram": was der Lauf alle drei Tage aus dem gespeicherten Ordner
+   „Dj transition" mitbringt. Neueste zuerst. */
+function igZeichnen(){
+  const box = $dlg.querySelector('#igBox');
+  if (!box) return;
+  const idx = rbIndex([...S.songs.values()]);
+  const arr = [...S.kandidaten.values()].filter(k => /instagram/i.test((k.quelle || '') + (k.url || '')))
+    .sort((a, b) => (b.stand || '').localeCompare(a.stand || ''));
+  box.innerHTML = `<p style="margin:0;color:var(--ink-2)">Alle drei Tage sieht Claude auf deinem Rechner in deinem Instagram-Ordner <b>Dj transition</b> nach und legt neue Übergänge hier ab. Erst „Übernehmen" macht daraus eine Linie in deinem Netz.</p>
+    ${arr.length ? `<ul class="set-liste">${arr.map(k => kandZeile(k, idx)).join('')}</ul>`
+                 : '<p class="empty">Gerade nichts Neues von Instagram.</p>'}`;
+}
+function igInit(form){
+  igZeichnen();
+  if (form.dataset.ig) return;            // nur einmal verdrahten
+  form.dataset.ig = '1';
+  verdrahteKandidaten();
+}
+
+/* Vorschläge vom Rechner eintragen. Gibt die Kennungen zurück, die erledigt
+   sind – auch die übersprungenen: was schon im Brain steht, muss nicht noch
+   einmal vorgeschlagen werden. */
+async function importKandidaten(liste){
+  let neu = 0; const ids = [];
+  const idx = rbIndex([...S.songs.values()]);
+  for (const k of liste){
+    if (!k || !k.id) continue;
+    const { id, ...daten } = k;
+    const finde = x => x && x.title ? rbMatch({ title: x.title, artist: x.artist || '', rbId: '', duration: null }, null, idx) : null;
+    const a = finde(k.von), b = finde(k.nach);
+    const drin = a && b && [...S.trans.values()].some(t => t.from === a.id && t.to === b.id);
+    if (!drin){ await put('kandidaten', id, daten); neu++; }
+    ids.push(id);
+  }
+  return { neu, ids };
 }
 
 function verdrahteKandidaten(){
