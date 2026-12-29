@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mixbrain</title>
 <meta name="description" content="Jakobs DJ-Brain: Songs, Übergänge, Sets.">
-<link rel="manifest" href="manifest.webmanifest?v=20261229-170238">
+<link rel="manifest" href="manifest.webmanifest?v=20261229-185629">
 <meta name="theme-color" content="#1d1d1f">
 <!-- Ohne diese startet iOS die Seite vom Home-Bildschirm in Safari mit
      Adressleiste statt im Vollbild.
@@ -21,8 +21,8 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <!-- Der Datenspeicher muss stehen, bevor die Seite unten boot() ruft. -->
-<script src="konfig.js?v=20261229-170238"></script>
-<script src="speicher-supabase.js?v=20261229-170238"></script>
+<script src="konfig.js?v=20261229-185629"></script>
+<script src="speicher-supabase.js?v=20261229-185629"></script>
 </head>
 <body>
 <style>
@@ -817,7 +817,7 @@ const LS_KEY = 'mixbrain-v1';
 
 /* Stand dieser Seite. Setzt `stempeln.sh` beim Veröffentlichen; 'dev' heißt
    ungestempelt und schaltet die Selbstaktualisierung ab. */
-const SEITE = '20261229-170238';
+const SEITE = '20261229-185629';
 
 function loadLocal(){
   try {
@@ -953,6 +953,7 @@ async function boot(){
     db.collection(COL.trans).onSnapshot(snap => {
       S.trans = new Map(snap.docs.map(d => [d.id, {id:d.id, ...d.data()}])); gotT = true;
       if (gotS){ changed(); window.__mbInboxRun && setTimeout(window.__mbInboxRun, 500); }
+      uebeAufSitzt();
     }, onErr);
     // Eine Meldung für beides: ob der Knopf läuft, und ob es die Seite
     // inzwischen in neuer Fassung gibt. Die holt sie sich dann selbst.
@@ -1217,6 +1218,33 @@ async function umzugPruefen(){
   } catch (e){
     toast('Umzug ging nicht: ' + String(e && e.message || e));
   } finally { umzugLaeuft = false; }
+}
+
+/* Einmalig (29.12.2026, Jakobs Wunsch): alles aus „Übe ich" auf „Sitzt".
+   Der Haken meta/uebe-auf-sitzt sorgt dafür, dass es bei dem einen Mal bleibt –
+   was danach bewusst auf „Übe ich" gestellt wird, bleibt dort. Er merkt sich
+   auch, welche es waren, damit es sich zurückdrehen lässt. */
+let sitztLief = false;
+async function uebeAufSitzt(){
+  if (sitztLief || MODE !== 'db' || !DB || !S.trans.size) return;
+  sitztLief = true;
+  try {
+    const haken = DB.collection('meta').doc('uebe-auf-sitzt');
+    const h = await haken.get();
+    const alt = h && h.exists ? h.data() : null;
+    if (alt && alt.fertig) return;
+    // Erst merken, dann ändern: bricht es mittendrin ab, geht es beim nächsten
+    // Öffnen mit genau dieser Liste weiter.
+    const ids = alt ? alt.ids : [...S.trans.values()].filter(t => t.status === 'uebe').map(t => t.id);
+    if (!alt) await withRetry(() => haken.set({ stand: Date.now(), ids, fertig: false }));
+    const alle = ids.map(i => S.trans.get(i)).filter(t => t && t.status === 'uebe');
+    for (const t of alle){
+      const { id, ...rest } = t;
+      await put('trans', id, { ...rest, status: 'sitzt' });
+    }
+    await withRetry(() => haken.set({ stand: Date.now(), ids, fertig: true }));
+    if (alle.length){ changed(); toast(`${alle.length} Übergänge stehen jetzt auf „Sitzt"`); }
+  } catch (e){ console.warn('Umstellen auf Sitzt ging nicht', e); sitztLief = false; }
 }
 
 const abgl = { laeuft: false, zuletzt: 0 };
@@ -5149,12 +5177,81 @@ function zeigeKandidaten(){
 }
 
 /* Song zu einer Angabe aus der Quelle finden – oder anlegen. */
+/* Welches Lied im Brain ist gemeint?
+   `rbMatch` taugt hier nicht: es zählt gemeinsame Wörter. „Low – Flo Rida" fand
+   „Low (feat. T-Pain)" nicht und legte ein Doppel an, „Lose My Breath" von
+   Destiny's Child landete dafür bei einem fremden Lied gleichen Namens. Hier
+   gilt: gleicher Titel, gleiche Fassung, mindestens ein gemeinsamer Interpret.
+   Mitwirkende, „Radio Edit" und Untertitel zählen nicht, ein Remix schon. */
+const LF_EGAL = /^(?:(?:original|radio|extended|single|album|short|full|club|version|edit|mix|remaster(?:ed)?|official|audio|video|explicit|clean|19\d\d|20\d\d)\s*)+$/;
+const LF_FASSUNG = /remix|edit|mix\b|mash-?up|bootleg|rework|flip|\bvip\b|\blive\b|acap|vocals?\b|instrumental|\bdub\b|cover|version|\bvs\b|refix|\bloop\b/;
+const lfWort = x => dupKern(String(x || '').replace(/\$/g, 's')).replace(/^the(?=.{3})/, '');
+const lfLeute = x => String(x || '').toLowerCase().replace(/[()[\]]/g, ' ')
+  .split(/\s*[,;/+]\s*|\s+(?:&|x|vs\.?|and|und|feat\.?|ft\.?|featuring|with)\s+/)
+  .map(t => lfWort(t.replace(/^(?:feat|ft|featuring|with)\.?\s+/, '').replace(/\s+(?:official|band)$/, ''))).filter(Boolean);
+function lfLesen(title, artist){
+  let t = String(title || '').toLowerCase().trim();
+  const leute = lfLeute(artist), fassung = [];
+  const zusatz = z => {
+    z = z.trim();
+    const f = /^(?:feat|ft|featuring|with)\.?\s+(.*)$/.exec(z);
+    if (f) leute.push(...lfLeute(f[1]));
+    else if (!LF_EGAL.test(z) && LF_FASSUNG.test(z)) fassung.push(dupKern(z));
+  };
+  t = t.replace(/[([]([^)\]]*)[)\]]/g, (_, z) => { zusatz(z); return ' '; });
+  t = t.replace(/\s(?:feat|ft|featuring)\.?\s+(.*)$/, (_, z) => { leute.push(...lfLeute(z)); return ' '; });
+  const teile = t.split(TRENNER);
+  if (teile.length > 1){
+    const e = teile[teile.length - 1].trim();
+    if (LF_EGAL.test(e) || LF_FASSUNG.test(e)){ zusatz(e); teile.pop(); }
+  }
+  const lesarten = [{ t: lfWort(teile.join(' - ')), l: leute }];
+  // „Magdalena - Tell Me How You Want It": der Interpret steht im Titel.
+  if (teile.length > 1) lesarten.push({ t: lfWort(teile.slice(1).join(' - ')), l: [...leute, ...lfLeute(teile[0])] });
+  return { lesarten: lesarten.filter(x => x.t), fassung: fassung.sort().join('|') };
+}
+function liedIndex(){
+  const nach = new Map(), wege = new Map();
+  for (const t of S.trans.values()) for (const i of [t.from, t.to]) wege.set(i, (wege.get(i) || 0) + 1);
+  for (const s of S.songs.values()){
+    const g = lfLesen(s.title, s.artist);
+    for (const x of g.lesarten){
+      if (!nach.has(x.t)) nach.set(x.t, []);
+      nach.get(x.t).push({ s, l: x.l, f: g.fassung });
+    }
+  }
+  return { nach, wege };
+}
+function liedFinden(x, idx){
+  const titel = (x && (x.title || x.titel) || '').trim();
+  if (!titel) return null;
+  idx = idx || liedIndex();
+  const g = lfLesen(titel, x.artist);
+  const gleich = (a, b) => a.some(n => b.includes(n));
+  let alle = [], ohne = [];
+  for (const y of g.lesarten) for (const e of (idx.nach.get(y.t) || [])){
+    if (e.f !== g.fassung) continue;
+    if (y.l.length && gleich(y.l, e.l)) alle.push(e);
+    else if (!y.l.length || !e.l.length) ohne.push(e);
+  }
+  if (!alle.length && ohne.length){
+    // Auf einer Seite fehlt der Interpret. Das reicht nur, wenn der Titel etwas
+    // hergibt und nicht mehrere verschiedene Interpreten in Frage kommen.
+    if (g.lesarten[0].t.length < 6) return null;
+    if (ohne.some(e => e.l.length && ohne[0].l.length && !gleich(e.l, ohne[0].l))) return null;
+    alle = ohne;
+  }
+  if (!alle.length) return null;
+  // Steht es mehrfach da, gewinnt das Lied, an dem schon Übergänge hängen.
+  const max = Math.max(...alle.map(e => idx.wege.get(e.s.id) || 0));
+  return besterSong([...new Set(alle.map(e => e.s))].filter(s => (idx.wege.get(s.id) || 0) === max));
+}
+
 async function kandSong(seite){
   const titel = (seite && (seite.title || seite.titel) || '').trim();
   const artist = (seite && seite.artist || '').trim();
   if (!titel) return null;
-  const da = rbMatch({ title: titel, artist, rbId: '', duration: null }, [...S.songs.values()])
-          || eigeneNachKern().get(kernOf(artist) + '|' + kernOf(titel));
+  const da = liedFinden({ title: titel, artist });
   if (da) return da.id;
   return await put('songs', null, {
     title: titel, artist, bpm: seite.bpm || null, key: toCamelot(seite.key) || '',
@@ -5172,14 +5269,18 @@ async function kandUebernehmen(id){
     if (a === b){ toast('Beide Seiten sind derselbe Song.'); return; }
     const schon = [...S.trans.values()].find(t => t.from === a && t.to === b);
     if (schon){
-      toast('Den Übergang hast du schon im Brain.');
+      if (schon.status === 'uebe'){
+        const { id: alt, ...rest } = schon;
+        await put('trans', alt, { ...rest, status: 'sitzt' });
+        toast('Hattest du schon – steht jetzt auf „Sitzt"');
+      } else toast('Den Übergang hast du schon im Brain.');
     } else {
       await put('trans', null, {
         from: a, to: b, type: k.typ === 'mashup' ? 'mashup' : 'transition',
-        status: 'uebe', rating: 3, technique: k.technik || '', cue: '',
+        status: 'sitzt', rating: 3, technique: k.technik || '', cue: '',
         notes: ['Vorgemerkt', k.quelle, k.url, k.notiz].filter(Boolean).join(' · ')
       });
-      toast('Im Brain – steht auf „Übe ich"');
+      toast('Im Brain – steht auf „Sitzt"');
     }
     await del('kandidaten', id);
     kandNeuZeichnen();
@@ -5192,7 +5293,7 @@ async function kandVerwerfen(id){
 }
 
 function kandidatenDialog(neuZeichnen){
-  const idx = rbIndex([...S.songs.values()]);   // einmal je Liste, nicht je Zeile
+  const idx = liedIndex();   // einmal je Liste, nicht je Zeile
   const arr = [...S.kandidaten.values()].sort((a, b) => (a.stand || '').localeCompare(b.stand || ''));
   const html = `<form>
     <h2>Potenzielle Übergänge</h2>
@@ -5214,14 +5315,15 @@ function kandidatenDialog(neuZeichnen){
 /* Eine Zeile der Vorschlagsliste – im eigenen Dialog und im Reiter „Instagram". */
 function kandZeile(k, idx){
   const nk = s => (s && (s.title || s.titel) || '').trim();
-  const vonDa = !!(nk(k.von) && (rbMatch({ title: nk(k.von), artist: (k.von.artist || ''), rbId: '', duration: null }, null, idx)));
-  const nachDa = !!(nk(k.nach) && (rbMatch({ title: nk(k.nach), artist: (k.nach.artist || ''), rbId: '', duration: null }, null, idx)));
+  const vonDa = liedFinden(k.von, idx), nachDa = liedFinden(k.nach, idx);
+  const da = [vonDa, nachDa].filter(Boolean).map(s => [s.title, s.artist].filter(Boolean).join(' – '));
   const fehlt = [!vonDa ? nk(k.von) : '', !nachDa ? nk(k.nach) : ''].filter(Boolean);
   return `<li class="set-z">
     <div class="set-o" style="cursor:default">
       <b>${esc(nk(k.von) || '?')} → ${esc(nk(k.nach) || '?')}</b>
       <small>${esc([k.von && k.von.artist, k.nach && k.nach.artist].filter(Boolean).join(' → '))}</small>
       <small class="set-t" style="white-space:normal">${esc([k.quelle, k.notiz, k.typ === 'mashup' ? 'Mashup' : ''].filter(Boolean).join(' · '))}${
+        da.length ? ` · nutzt ${esc(da.join(' und '))}` : ''}${
         fehlt.length ? ` · <span style="color:var(--l-in)">legt ${fehlt.length === 1 ? 'einen Song' : 'zwei Songs'} neu an</span>` : ''}</small>
     </div>
     ${k.url ? `<a class="btn muted" href="${esc(k.url)}" target="_blank" rel="noopener noreferrer" title="Quelle ansehen">↗</a>` : ''}
@@ -5240,7 +5342,7 @@ function kandNeuZeichnen(){
 function igZeichnen(){
   const box = $dlg.querySelector('#igBox');
   if (!box) return;
-  const idx = rbIndex([...S.songs.values()]);
+  const idx = liedIndex();
   const arr = [...S.kandidaten.values()].filter(k => /instagram/i.test((k.quelle || '') + (k.url || '')))
     .sort((a, b) => (b.stand || '').localeCompare(a.stand || ''));
   box.innerHTML = `<p style="margin:0;color:var(--ink-2)">Alle drei Tage sieht Claude auf deinem Rechner in deinem Instagram-Ordner <b>Dj transition</b> nach und legt neue Übergänge hier ab. Erst „Übernehmen" macht daraus eine Linie in deinem Netz.</p>
@@ -5259,11 +5361,11 @@ function igInit(form){
    einmal vorgeschlagen werden. */
 async function importKandidaten(liste){
   let neu = 0; const ids = [];
-  const idx = rbIndex([...S.songs.values()]);
+  const idx = liedIndex();
   for (const k of liste){
     if (!k || !k.id) continue;
     const { id, ...daten } = k;
-    const finde = x => x && x.title ? rbMatch({ title: x.title, artist: x.artist || '', rbId: '', duration: null }, null, idx) : null;
+    const finde = x => liedFinden(x, idx);
     const a = finde(k.von), b = finde(k.nach);
     const drin = a && b && [...S.trans.values()].some(t => t.from === a.id && t.to === b.id);
     if (!drin){ await put('kandidaten', id, daten); neu++; }
