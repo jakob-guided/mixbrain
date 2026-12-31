@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mixbrain</title>
 <meta name="description" content="Jakobs DJ-Brain: Songs, Übergänge, Sets.">
-<link rel="manifest" href="manifest.webmanifest?v=20261229-185629">
+<link rel="manifest" href="manifest.webmanifest?v=20261231-141059">
 <meta name="theme-color" content="#1d1d1f">
 <!-- Ohne diese startet iOS die Seite vom Home-Bildschirm in Safari mit
      Adressleiste statt im Vollbild.
@@ -21,8 +21,8 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <!-- Der Datenspeicher muss stehen, bevor die Seite unten boot() ruft. -->
-<script src="konfig.js?v=20261229-185629"></script>
-<script src="speicher-supabase.js?v=20261229-185629"></script>
+<script src="konfig.js?v=20261231-141059"></script>
+<script src="speicher-supabase.js?v=20261231-141059"></script>
 </head>
 <body>
 <style>
@@ -306,6 +306,56 @@
      die Tab-Reihe – und schiebt den Inhalt auf dem Handy aus dem Fenster. */
   dialog form{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding:22px}
   dialog h2{font-size:var(--t-l)}
+  /* Durchwischen: Karten mit Video, rechts = ins Brain, links = weg */
+  dialog:has(.wi){width:min(720px,calc(100vw - 20px))}
+  dialog form.wi{padding:16px;gap:12px}
+  .wi-kopf{display:flex;align-items:center;gap:10px}
+  .wi-kopf h2{margin:0;flex:1}
+  .wi-stapel{position:relative;overflow:clip;border-radius:var(--r-m)}
+  .wi-karte{position:relative;z-index:2;display:grid;grid-template-columns:340px minmax(0,1fr);background:var(--bg-2);
+    border:1px solid var(--line);border-radius:var(--r-m);overflow:clip;touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none}
+  .wi-karte.drunter{position:absolute;inset:0;z-index:1;pointer-events:none}
+  .wi-karte.los{transition:transform .22s ease-out}
+  .wi-video{position:relative;width:100%;height:481px;overflow:hidden;background:#000}
+  .wi-video iframe{position:absolute;left:0;top:0;width:100%;height:760px;border:0;background:#fff}
+  /* Das Video ist eine fremde Seite und schluckt jede Berührung. Vier Flächen
+     rundherum fangen das Wischen ab, die Mitte bleibt frei für „Abspielen". */
+  .wi-fang{position:absolute;touch-action:pan-y}
+  .wi-fang.o{left:0;right:0;top:56px;height:26%}
+  .wi-fang.u{left:0;right:0;bottom:0;height:26%}
+  .wi-fang.l{left:0;width:30%;top:56px;bottom:0}
+  .wi-fang.r{right:0;width:30%;top:56px;bottom:0}
+  .wi-text{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:center;padding:16px 18px}
+  .wi-seite{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
+  .wi-seite b{font-size:var(--t-l);overflow-wrap:anywhere}
+  .wi-seite small,.wi-notiz{color:var(--ink-2);font-size:var(--t-s)}
+  .wi-seite .field{width:100%;box-sizing:border-box;font-size:var(--t-m);padding:7px 10px;margin-top:4px;user-select:text;-webkit-user-select:text}
+  .wi-seite .field.fehlt{border-color:var(--danger)}
+  .wi-notiz{margin:0}
+  .wi-pfeil{color:var(--ink-3)}
+  .wi-links{display:flex;gap:4px 16px;flex-wrap:wrap;align-items:center}
+  .wi-links .btn{min-height:0}
+  .wi-kopf .hint{margin:0}
+  .wi-fuss{display:grid;gap:6px;position:sticky;bottom:0;z-index:4;background:var(--bg);padding-bottom:env(safe-area-inset-bottom,0px)}
+  .wi-stempel{position:absolute;top:76px;z-index:3;padding:6px 14px;border-radius:var(--r-pille);color:#fff;font-weight:700;
+    font-size:var(--t-l);opacity:0;pointer-events:none}
+  .wi-stempel.ja{left:16px;background:#2c8a5a}
+  .wi-stempel.nein{right:16px;background:#c93434}
+  .wi-knoepfe{display:grid;grid-template-columns:1fr auto 1fr;gap:8px}
+  .wi-knoepfe .btn{min-height:42px;font-size:var(--t-m)}
+  .wi-knoepfe .nein{border-color:var(--danger);color:var(--danger)}
+  .wi-stand{display:flex;align-items:center;gap:12px;min-height:24px;font-size:var(--t-s);color:var(--ink-2)}
+  .wi-stand span{flex:1}
+  @media (max-width:760px){
+    dialog:has(.wi){max-height:calc(100dvh - 16px)}
+    dialog form.wi{padding:10px 10px 0;gap:8px}
+    .wi-fuss{padding-top:6px;padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}
+    .wi-stand .btn{min-height:0}
+    .wi-karte{grid-template-columns:minmax(0,1fr)}
+    .wi-video{height:min(calc(56px + (100vw - 42px) * 1.25),calc(100dvh - 350px))}
+    .wi-text{padding:10px 12px;gap:6px}
+  }
+  @media (prefers-reduced-motion:reduce){ .wi-karte.los{transition:none} }
   .fgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
   .fgrid .full{grid-column:1/-1}
   label.f{display:grid;gap:4px;font-size:var(--t-xs);color:var(--ink-2)}
@@ -817,7 +867,7 @@ const LS_KEY = 'mixbrain-v1';
 
 /* Stand dieser Seite. Setzt `stempeln.sh` beim Veröffentlichen; 'dev' heißt
    ungestempelt und schaltet die Selbstaktualisierung ab. */
-const SEITE = '20261229-185629';
+const SEITE = '20261231-141059';
 
 function loadLocal(){
   try {
@@ -5260,22 +5310,32 @@ async function kandSong(seite){
   });
 }
 
+/* Gibt zurück, was dabei entstanden ist ({trans, vorher, songs}), oder null, wenn
+   nichts übernommen wurde. Das braucht „Rückgängig" beim Durchwischen. */
 async function kandUebernehmen(id){
   const k = S.kandidaten.get(id);
-  if (!k) return;
+  if (!k) return null;
+  const spur = { trans: null, vorher: null, songs: [] };
   try {
+    const nt = x => (x && (x.title || x.titel) || '').trim();
+    if (!nt(k.von) || !nt(k.nach)){ toast('Dem Eintrag fehlt ein Titel – nicht übernommen.'); return null; }
+    const hatte = new Set(S.songs.keys());
     const a = await kandSong(k.von), b = await kandSong(k.nach);
-    if (!a || !b){ toast('Dem Eintrag fehlt ein Titel – nicht übernommen.'); return; }
-    if (a === b){ toast('Beide Seiten sind derselbe Song.'); return; }
+    spur.songs = [...new Set([a, b])].filter(x => !hatte.has(x));
+    if (a === b){
+      for (const x of spur.songs) await del('songs', x);
+      toast('Beide Seiten sind derselbe Song.'); return null;
+    }
     const schon = [...S.trans.values()].find(t => t.from === a && t.to === b);
     if (schon){
       if (schon.status === 'uebe'){
         const { id: alt, ...rest } = schon;
+        spur.trans = alt; spur.vorher = rest;
         await put('trans', alt, { ...rest, status: 'sitzt' });
         toast('Hattest du schon – steht jetzt auf „Sitzt"');
       } else toast('Den Übergang hast du schon im Brain.');
     } else {
-      await put('trans', null, {
+      spur.trans = await put('trans', null, {
         from: a, to: b, type: k.typ === 'mashup' ? 'mashup' : 'transition',
         status: 'sitzt', rating: 3, technique: k.technik || '', cue: '',
         notes: ['Vorgemerkt', k.quelle, k.url, k.notiz].filter(Boolean).join(' · ')
@@ -5284,12 +5344,13 @@ async function kandUebernehmen(id){
     }
     await del('kandidaten', id);
     kandNeuZeichnen();
-  } catch (e){ toast(explainErr(e)); }
+    return spur;
+  } catch (e){ toast(explainErr(e)); return null; }
 }
 
 async function kandVerwerfen(id){
-  try { await del('kandidaten', id); kandNeuZeichnen(); }
-  catch (e){ toast(explainErr(e)); }
+  try { await del('kandidaten', id); kandNeuZeichnen(); return true; }
+  catch (e){ toast(explainErr(e)); return false; }
 }
 
 function kandidatenDialog(neuZeichnen){
@@ -5298,6 +5359,7 @@ function kandidatenDialog(neuZeichnen){
   const html = `<form>
     <h2>Potenzielle Übergänge</h2>
     <p class="sub-line">Von außen vorgemerkt. Erst „Übernehmen" macht daraus eine Linie in deinem Netz – bis dahin zählt nichts davon zu deinem Können.</p>
+    ${igKandidaten().length ? `<button type="button" class="btn primary" data-wischen style="justify-self:start">Mit Video durchwischen (${igKandidaten().length})</button>` : ''}
     ${arr.length ? `<ul class="set-liste">${arr.map(k => kandZeile(k, idx)).join('')}</ul>`
                  : '<p class="empty">Nichts vorgemerkt.</p>'}
     <div class="dlg-actions"><button type="button" class="btn muted" data-close>Schließen</button></div>
@@ -5333,9 +5395,13 @@ function kandZeile(k, idx){
 
 /* Nach „Übernehmen" oder „Verwerfen" die Liste neu zeichnen, die offen ist. */
 function kandNeuZeichnen(){
-  if (!$dlg.open) return;
+  if (!$dlg.open || $dlg.querySelector('.wi')) return;   // beim Durchwischen führt die Karte selbst
   if ($dlg.querySelector('#igBox')) igZeichnen(); else kandidatenDialog(true);
 }
+
+const igKandidaten = () => [...S.kandidaten.values()]
+  .filter(k => /instagram/i.test((k.quelle || '') + (k.url || '')))
+  .sort((a, b) => (b.stand || '').localeCompare(a.stand || ''));
 
 /* Reiter „Instagram": was der Lauf alle drei Tage aus dem gespeicherten Ordner
    „Dj transition" mitbringt. Neueste zuerst. */
@@ -5343,10 +5409,10 @@ function igZeichnen(){
   const box = $dlg.querySelector('#igBox');
   if (!box) return;
   const idx = liedIndex();
-  const arr = [...S.kandidaten.values()].filter(k => /instagram/i.test((k.quelle || '') + (k.url || '')))
-    .sort((a, b) => (b.stand || '').localeCompare(a.stand || ''));
+  const arr = igKandidaten();
   box.innerHTML = `<p style="margin:0;color:var(--ink-2)">Alle drei Tage sieht Claude auf deinem Rechner in deinem Instagram-Ordner <b>Dj transition</b> nach und legt neue Übergänge hier ab. Erst „Übernehmen" macht daraus eine Linie in deinem Netz.</p>
-    ${arr.length ? `<ul class="set-liste">${arr.map(k => kandZeile(k, idx)).join('')}</ul>`
+    ${arr.length ? `<button type="button" class="btn primary" data-wischen style="justify-self:start">Mit Video durchwischen (${arr.length})</button>
+    <ul class="set-liste">${arr.map(k => kandZeile(k, idx)).join('')}</ul>`
                  : '<p class="empty">Gerade nichts Neues von Instagram.</p>'}`;
 }
 function igInit(form){
@@ -5354,6 +5420,237 @@ function igInit(form){
   if (form.dataset.ig) return;            // nur einmal verdrahten
   form.dataset.ig = '1';
   verdrahteKandidaten();
+}
+
+/* ---------------------------------------------------------
+   Durchwischen
+   Ein Vorschlag nach dem anderen, mit dem Video dazu: nach rechts kommt er ins
+   Brain, nach links ist er weg. Es laufen dieselben zwei Wege wie bei den
+   Knöpfen in der Liste, hier kommt nur „Rückgängig" dazu – ein Wisch ist
+   schneller passiert als ein Klick.
+
+   Das Video ist Instagrams eigene Einbettung. Sie spielt erst auf Antippen, und
+   bei lizenzierter Musik nur auf Instagram selbst; dafür der Link auf der Karte.
+   Fehlt ein Titel, steht dort ein Feld: ohne beide Titel geht nichts ins Brain.
+   --------------------------------------------------------- */
+function wischDialog(){
+  const titel = s => (s && (s.title || s.titel) || '').trim();
+  const ganz = k => titel(k.von) && titel(k.nach);
+  // Vollständige zuerst, was noch einen Titel braucht, danach.
+  let ids = igKandidaten().sort((a, b) => !!ganz(b) - !!ganz(a)).map(k => k.id);
+  let zurueck = null, sperre = false, x = 0;
+
+  openDlg(`<form class="wi">
+    <div class="wi-kopf"><h2>Durchwischen</h2><span class="hint num" id="wiZahl"></span>
+      <button type="button" class="btn muted" data-close>Fertig</button></div>
+    <div class="wi-stapel" id="wiStapel"></div>
+    <div class="wi-fuss"><div class="wi-knoepfe" id="wiKnoepfe">
+      <button type="button" class="btn line nein" data-wi="nein">← Weg</button>
+      <button type="button" class="btn muted" data-wi="spaeter">Später</button>
+      <button type="button" class="btn primary" data-wi="ja">Ins Brain →</button></div>
+    <div class="wi-stand" aria-live="polite"><span id="wiStand">Wischen, Knöpfe oder Pfeiltasten.</span>
+      <button type="button" class="btn link" data-wi="zurueck" hidden>Rückgängig</button></div></div>
+    <button type="submit" hidden></button>
+  </form>`, () => false);
+  const form = $dlg.querySelector('form'), stapel = form.querySelector('#wiStapel');
+  const oben = () => stapel.querySelector('.wi-karte:not(.drunter)');
+  const sag = (m, undo) => {
+    form.querySelector('#wiStand').textContent = m;
+    form.querySelector('[data-wi=zurueck]').hidden = !undo;
+  };
+
+  const seite = (k, w, aendern) => {
+    const s = k[w] || {}, t = titel(s), name = w === 'von' ? 'Erster Song' : 'Zweiter Song';
+    if (aendern || !t) return `<div class="wi-seite"><small>${name}</small>
+      <input class="field" data-f="${w}-title" aria-label="${name}: Titel" placeholder="Titel${t ? '' : ' fehlt noch'}" value="${esc(t)}">
+      <input class="field" data-f="${w}-artist" aria-label="${name}: Interpret" placeholder="Interpret" value="${esc(s.artist || '')}"></div>`;
+    return `<div class="wi-seite"><b>${esc(t)}</b><small>${esc(s.artist || 'Interpret unbekannt')} · ${liedFinden(s) ? 'hast du schon' : 'wird neu angelegt'}</small></div>`;
+  };
+  const text = (k, aendern) => `${seite(k, 'von', aendern)}
+    <div class="wi-pfeil">↓ ${k.typ === 'mashup' ? 'Mashup' : 'Übergang'}</div>
+    ${seite(k, 'nach', aendern)}
+    ${k.notiz ? `<p class="wi-notiz">${esc(k.notiz)}</p>` : ''}
+    <div class="wi-links">${aendern || !ganz(k) && !titel(k.von) && !titel(k.nach) ? '' : '<button type="button" class="btn link" data-wi="aendern">Titel ändern</button>'}
+      ${k.url ? `<a class="btn link" href="${esc(k.url)}" target="_blank" rel="noopener noreferrer">Auf Instagram ansehen ↗</a>` : ''}</div>`;
+  const karte = (id, drunter) => {
+    const k = S.kandidaten.get(id), el = document.createElement('div');
+    const code = (/instagram\.com\/(?:p|reel)\/([\w-]+)/.exec(k.url || '') || [])[1];
+    el.className = 'wi-karte' + (drunter ? ' drunter' : '');
+    el.inert = !!drunter;
+    el.dataset.id = id;
+    el.innerHTML = `<div class="wi-video">${code ? `<iframe src="https://www.instagram.com/p/${esc(code)}/embed/" title="Video von ${esc(k.quelle || 'Instagram')}" allow="autoplay; encrypted-media; fullscreen"></iframe>` : ''}
+        <div class="wi-fang o"></div><div class="wi-fang u"></div><div class="wi-fang l"></div><div class="wi-fang r"></div></div>
+      <div class="wi-text">${text(k)}</div>
+      <div class="wi-stempel ja">Ins Brain</div><div class="wi-stempel nein">Weg</div>`;
+    return el;
+  };
+  /* Die nächste Karte liegt schon darunter, damit ihr Video geladen ist. Sie wird
+     nur nach oben geholt, nie verschoben: ein umgehängtes iframe lädt neu. */
+  function auslegen(){
+    ids = ids.filter(i => S.kandidaten.has(i));
+    if (!ids.length) ids = igKandidaten().map(k => k.id);     // inzwischen Neues dazugekommen?
+    const soll = ids.slice(0, 2);
+    stapel.querySelectorAll('.wi-karte').forEach(n => { if (!soll.includes(n.dataset.id)) n.remove(); });
+    stapel.querySelector('.empty')?.remove();
+    soll.forEach((id, i) => {
+      let n = [...stapel.children].find(c => c.dataset.id === id);
+      if (!n){ n = karte(id, i === 1); stapel.append(n); }
+      n.classList.toggle('drunter', i === 1); n.inert = i === 1;
+      if (i === 0){ n.classList.remove('los'); n.style.transform = ''; }
+    });
+    form.querySelector('#wiKnoepfe').hidden = !ids.length;
+    form.querySelector('#wiKnoepfe').style.display = ids.length ? '' : 'none';
+    form.querySelector('#wiZahl').textContent = ids.length ? `noch ${ids.length}` : '';
+    if (!ids.length) stapel.innerHTML = '<p class="empty">Alles durch. Neues kommt mit dem nächsten Lauf.</p>';
+    x = 0;
+  }
+  function schieben(dx){
+    const n = oben(); if (!n) return;
+    x = dx;
+    n.classList.remove('los');
+    n.style.transform = `translateX(${dx}px) rotate(${dx / 30}deg)`;
+    n.querySelector('.wi-stempel.ja').style.opacity = Math.max(0, Math.min(1, dx / 90));
+    n.querySelector('.wi-stempel.nein').style.opacity = Math.max(0, Math.min(1, -dx / 90));
+  }
+  function heim(){
+    const n = oben(); if (!n) return;
+    schieben(0); n.classList.add('los');
+  }
+  /* Was in den Feldern steht, gehört zum Vorschlag – auch wenn er erst später dran ist. */
+  async function felderSichern(n, k){
+    const f = [...n.querySelectorAll('[data-f]')];
+    if (!f.length) return k;
+    const { id, ...neu } = k;
+    for (const i of f){ const [w, was] = i.dataset.f.split('-'); neu[w] = { ...neu[w], [was]: i.value.trim() }; }
+    if (JSON.stringify([neu.von, neu.nach]) !== JSON.stringify([k.von, k.nach])) await put('kandidaten', id, neu);
+    return { id, ...neu };
+  }
+  async function entscheiden(was){
+    const n = oben(); if (!n || sperre) return;
+    const id = n.dataset.id; let k = S.kandidaten.get(id);
+    if (!k){ auslegen(); return; }
+    sperre = true;
+    try {
+      if (was !== 'nein') k = await felderSichern(n, k);
+      if (was === 'spaeter'){
+        ids = ids.filter(i => i !== id).concat(id);
+        n.remove(); auslegen(); sag('Kommt am Ende noch einmal.', !!zurueck); return;
+      }
+      if (was === 'ja' && !ganz(k)){
+        heim();
+        const leer = [...n.querySelectorAll('[data-f$="-title"]')].filter(i => !i.value.trim());
+        leer.forEach(i => i.classList.add('fehlt')); leer[0]?.focus();
+        sag('Es fehlt noch ein Titel – trag ihn ein, dann geht es ins Brain.', !!zurueck); return;
+      }
+      const name = `${titel(k.von) || '?'} → ${titel(k.nach) || '?'}`;
+      schieben(was === 'ja' ? 60 : -60); n.classList.add('los');
+      n.style.transform = `translateX(${was === 'ja' ? 120 : -120}%) rotate(${was === 'ja' ? 14 : -14}deg)`;
+      const [spur] = await Promise.all([was === 'ja' ? kandUebernehmen(id) : kandVerwerfen(id), new Promise(r => setTimeout(r, 220))]);
+      if (!spur){                                             // nicht gespeichert: die Karte kommt zurück
+        heim(); sag(document.getElementById('toast').textContent, !!zurueck); return;
+      }
+      zurueck = { k, spur: was === 'ja' ? spur : null };
+      ids = ids.filter(i => i !== id);
+      auslegen();
+      sag((was === 'ja' ? (spur.trans ? 'Im Brain: ' : 'Hattest du schon: ') : 'Weg: ') + name, true);
+    } catch (e){ heim(); sag(explainErr(e), !!zurueck); }
+    finally { sperre = false; }
+  }
+  async function rueckgaengig(){
+    if (!zurueck || sperre) return;
+    sperre = true;
+    const { k, spur } = zurueck, { id, ...daten } = k;
+    try {
+      await put('kandidaten', id, daten);                     // zuerst, damit nichts verloren geht
+      if (spur && spur.trans){
+        if (spur.vorher) await put('trans', spur.trans, spur.vorher);
+        else await del('trans', spur.trans);
+      }
+      // Nur Songs, die dieser Wisch angelegt hat und an denen sonst nichts hängt.
+      for (const s of spur ? spur.songs : [])
+        if (![...S.trans.values()].some(t => t.from === s || t.to === s)) await del('songs', s);
+      zurueck = null;
+      ids = [id, ...ids.filter(i => i !== id)];
+      stapel.querySelectorAll('.wi-karte').forEach(n => n.remove());
+      auslegen(); sag('Zurückgeholt.', false);
+    } catch (e){ sag(explainErr(e), true); }
+    finally { sperre = false; }
+  }
+
+  form.addEventListener('click', e => {
+    const b = e.target.closest('[data-wi]'); if (!b) return;
+    if (b.dataset.wi === 'zurueck') rueckgaengig();
+    else if (b.dataset.wi === 'aendern'){
+      const n = oben(); n.querySelector('.wi-text').innerHTML = text(S.kandidaten.get(n.dataset.id), true);
+      n.querySelector('[data-f]').focus();
+    } else entscheiden(b.dataset.wi);
+  });
+
+  // Finger und Maus
+  let start = null;
+  stapel.addEventListener('pointerdown', e => {
+    if (sperre || e.button || e.target.closest('input,a,button')) return;
+    start = { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now(), zieht: false };
+  });
+  stapel.addEventListener('pointermove', e => {
+    if (!start || e.pointerId !== start.id) return;
+    const dx = e.clientX - start.x;
+    if (!start.zieht){
+      if (Math.abs(dx) < 6 || Math.abs(dx) < Math.abs(e.clientY - start.y)) return;
+      start.zieht = true; stapel.setPointerCapture(e.pointerId);
+    }
+    schieben(dx);
+  });
+  const ende = e => {
+    if (!start || e.pointerId !== start.id) return;
+    const s = start; start = null;
+    if (!s.zieht) return;
+    const flott = Math.abs(x) > 40 && Math.abs(x) / (Date.now() - s.t) > .6;
+    if (e.type === 'pointerup' && (Math.abs(x) > 100 || flott)) entscheiden(x > 0 ? 'ja' : 'nein'); else heim();
+  };
+  stapel.addEventListener('pointerup', ende);
+  stapel.addEventListener('pointercancel', ende);
+
+  // Zwei Finger auf dem Trackpad. Nach einer Entscheidung rollt die Geste noch
+  // nach; bis sie ruht, zählt sie nicht für die nächste Karte.
+  let radT = 0, radAus = false;
+  stapel.addEventListener('wheel', e => {
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) && !x) return;
+    e.preventDefault();
+    clearTimeout(radT);
+    radT = setTimeout(() => { if (!radAus && x && !start && !sperre) heim(); radAus = false; }, 160);
+    if (radAus || sperre || start) return;
+    schieben(x - e.deltaX);
+    if (Math.abs(x) > 140){ radAus = true; entscheiden(x > 0 ? 'ja' : 'nein'); }
+  }, { passive: false });
+
+  const taste = e => {
+    if (e.target.closest && e.target.closest('input')){
+      if (e.key === 'Enter'){ e.preventDefault(); entscheiden('ja'); }
+      return;
+    }
+    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'ArrowRight'){ e.preventDefault(); entscheiden('ja'); }
+    else if (e.key === 'ArrowLeft'){ e.preventDefault(); entscheiden('nein'); }
+  };
+  document.addEventListener('keydown', taste);
+  // Wer auf das Video klickt, steht mit der Tastatur darin. Zurückholen, sonst
+  // sind die Pfeiltasten nach dem ersten Abspielen tot.
+  form.tabIndex = -1; form.style.outline = 'none';
+  const blur = () => setTimeout(() => { if (document.activeElement?.tagName === 'IFRAME') form.focus({ preventScroll: true }); }, 300);
+  addEventListener('blur', blur);
+  // `close` kommt verspätet: das des Import-Fensters trifft erst hier ein, wenn
+  // dieses schon offen ist. Nur das eigene zählt.
+  const zu = () => {
+    if ($dlg.open && form.isConnected) return;
+    $dlg.removeEventListener('close', zu);
+    document.removeEventListener('keydown', taste); removeEventListener('blur', blur);
+    if (form.isConnected) $dlg.innerHTML = '';                     // sonst spielt das Video weiter
+  };
+  $dlg.addEventListener('close', zu);
+
+  auslegen();
+  form.focus({ preventScroll: true });
 }
 
 /* Vorschläge vom Rechner eintragen. Gibt die Kennungen zurück, die erledigt
@@ -5376,6 +5673,7 @@ async function importKandidaten(liste){
 
 function verdrahteKandidaten(){
   $dlg.querySelector('form').addEventListener('click', e => {
+    if (e.target.closest('[data-wischen]')){ $dlg.close(); wischDialog(); return; }
     const ja = e.target.closest('[data-kand-ja]');
     if (ja){ ja.disabled = true; kandUebernehmen(ja.dataset.kandJa); return; }
     const nein = e.target.closest('[data-kand-nein]');
