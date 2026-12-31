@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mixbrain</title>
 <meta name="description" content="Jakobs DJ-Brain: Songs, Übergänge, Sets.">
-<link rel="manifest" href="manifest.webmanifest?v=20261231-141059">
+<link rel="manifest" href="manifest.webmanifest?v=20261231-141740">
 <meta name="theme-color" content="#1d1d1f">
 <!-- Ohne diese startet iOS die Seite vom Home-Bildschirm in Safari mit
      Adressleiste statt im Vollbild.
@@ -21,8 +21,8 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <!-- Der Datenspeicher muss stehen, bevor die Seite unten boot() ruft. -->
-<script src="konfig.js?v=20261231-141059"></script>
-<script src="speicher-supabase.js?v=20261231-141059"></script>
+<script src="konfig.js?v=20261231-141740"></script>
+<script src="speicher-supabase.js?v=20261231-141740"></script>
 </head>
 <body>
 <style>
@@ -325,6 +325,10 @@
   .wi-fang.u{left:0;right:0;bottom:0;height:26%}
   .wi-fang.l{left:0;width:30%;top:56px;bottom:0}
   .wi-fang.r{right:0;width:30%;top:56px;bottom:0}
+  .wi-zu{position:absolute;inset:0;z-index:2;display:grid;gap:14px;align-content:center;justify-items:center;text-align:center;
+    padding:24px;background:var(--bg-3);color:var(--ink-2);font-size:var(--t-m)}
+  .wi-zu p{margin:0}
+  .wi-zu .btn{text-decoration:none}
   .wi-text{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:center;padding:16px 18px}
   .wi-seite{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
   .wi-seite b{font-size:var(--t-l);overflow-wrap:anywhere}
@@ -867,7 +871,7 @@ const LS_KEY = 'mixbrain-v1';
 
 /* Stand dieser Seite. Setzt `stempeln.sh` beim Veröffentlichen; 'dev' heißt
    ungestempelt und schaltet die Selbstaktualisierung ab. */
-const SEITE = '20261231-141059';
+const SEITE = '20261231-141740';
 
 function loadLocal(){
   try {
@@ -5436,8 +5440,18 @@ function igInit(form){
 function wischDialog(){
   const titel = s => (s && (s.title || s.titel) || '').trim();
   const ganz = k => titel(k.von) && titel(k.nach);
-  // Vollständige zuerst, was noch einen Titel braucht, danach.
-  let ids = igKandidaten().sort((a, b) => !!ganz(b) - !!ganz(a)).map(k => k.id);
+  const igCode = k => (/instagram\.com\/(?:p|reel)\/([\w-]+)/.exec(k && k.url || '') || [])[1] || '';
+  /* Manche Kanäle verbieten die Einbettung; Instagram zeigt dann nur „link may be
+     broken". Hineinsehen darf die Seite nicht, aber zuhören: eine Einbettung
+     meldet LOADING und, wenn sie steht, MOUNTED. Bleibt MOUNTED aus, ist sie
+     gesperrt. Das wird gemerkt, damit solche Karten gleich hinten liegen. */
+  const ZU_KEY = 'mixbrain-reel-gesperrt';
+  let zu = new Set();
+  try { zu = new Set(JSON.parse(localStorage.getItem(ZU_KEY) || '[]')); } catch {}
+  const zuMerken = () => { try { localStorage.setItem(ZU_KEY, JSON.stringify([...zu])); } catch {} };
+  const gesperrt = id => zu.has(igCode(S.kandidaten.get(id)));
+  // Vollständige zuerst, was noch einen Titel braucht, danach; ohne Video ganz hinten.
+  let ids = igKandidaten().sort((a, b) => zu.has(igCode(a)) - zu.has(igCode(b)) || !!ganz(b) - !!ganz(a)).map(k => k.id);
   let zurueck = null, sperre = false, x = 0;
 
   openDlg(`<form class="wi">
@@ -5474,7 +5488,7 @@ function wischDialog(){
       ${k.url ? `<a class="btn link" href="${esc(k.url)}" target="_blank" rel="noopener noreferrer">Auf Instagram ansehen ↗</a>` : ''}</div>`;
   const karte = (id, drunter) => {
     const k = S.kandidaten.get(id), el = document.createElement('div');
-    const code = (/instagram\.com\/(?:p|reel)\/([\w-]+)/.exec(k.url || '') || [])[1];
+    const code = igCode(k);
     el.className = 'wi-karte' + (drunter ? ' drunter' : '');
     el.inert = !!drunter;
     el.dataset.id = id;
@@ -5482,8 +5496,44 @@ function wischDialog(){
         <div class="wi-fang o"></div><div class="wi-fang u"></div><div class="wi-fang l"></div><div class="wi-fang r"></div></div>
       <div class="wi-text">${text(k)}</div>
       <div class="wi-stempel ja">Ins Brain</div><div class="wi-stempel nein">Weg</div>`;
+    if (gesperrt(id)) zuZeigen(el);
     return el;
   };
+  function zuZeigen(el){
+    if (el.querySelector('.wi-zu')) return;
+    const k = S.kandidaten.get(el.dataset.id), d = document.createElement('div');
+    d.className = 'wi-zu';
+    d.innerHTML = `<p>Dieses Video lässt sich nur auf Instagram abspielen.</p>
+      <a class="btn primary" href="${esc(k && k.url || '')}" target="_blank" rel="noopener noreferrer">Auf Instagram öffnen ↗</a>`;
+    el.querySelector('.wi-video').append(d);
+  }
+  const lauscher = e => {
+    if (e.origin !== 'https://www.instagram.com') return;
+    const el = [...stapel.querySelectorAll('.wi-karte')].find(n => n.querySelector('iframe')?.contentWindow === e.source);
+    if (!el) return;
+    let typ = '';
+    try { typ = (typeof e.data === 'string' ? JSON.parse(e.data) : e.data).type; } catch { return; }
+    const code = igCode(S.kandidaten.get(el.dataset.id));
+    if (typ === 'MOUNTED'){
+      el.dataset.steht = '1';
+      el.querySelector('.wi-zu')?.remove();
+      if (zu.delete(code)) zuMerken();
+    } else if (typ === 'LOADING' && !gesperrt(el.dataset.id)) setTimeout(() => {
+      if (el.dataset.steht || !el.isConnected || !code) return;
+      zu.add(code); zuMerken(); zuZeigen(el);
+      nachHinten(el);
+    }, 5000);
+  };
+  /* Nach hinten, solange noch Karten mit Video da sind – aber nicht unter der
+     Hand weg, wenn gerade gezogen, gespeichert oder getippt wird. */
+  function nachHinten(el){
+    const id = el.dataset.id;
+    if (sperre || x || el.querySelector('[data-f]:focus') || !ids.some(i => !gesperrt(i))) return;
+    const vorn = el === oben();
+    ids = ids.filter(i => i !== id).concat(id);
+    el.remove(); auslegen();
+    if (vorn) sag('Ein Vorschlag ohne abspielbares Video liegt jetzt ganz hinten.', !!zurueck);
+  }
   /* Die nächste Karte liegt schon darunter, damit ihr Video geladen ist. Sie wird
      nur nach oben geholt, nie verschoben: ein umgehängtes iframe lädt neu. */
   function auslegen(){
@@ -5534,6 +5584,7 @@ function wischDialog(){
       if (was !== 'nein') k = await felderSichern(n, k);
       if (was === 'spaeter'){
         ids = ids.filter(i => i !== id).concat(id);
+        if (!gesperrt(id)) ids.sort((a, b) => gesperrt(a) - gesperrt(b));   // ohne Video bleibt hinten
         n.remove(); auslegen(); sag('Kommt am Ende noch einmal.', !!zurueck); return;
       }
       if (was === 'ja' && !ganz(k)){
@@ -5634,6 +5685,7 @@ function wischDialog(){
     else if (e.key === 'ArrowLeft'){ e.preventDefault(); entscheiden('nein'); }
   };
   document.addEventListener('keydown', taste);
+  addEventListener('message', lauscher);
   // Wer auf das Video klickt, steht mit der Tastatur darin. Zurückholen, sonst
   // sind die Pfeiltasten nach dem ersten Abspielen tot.
   form.tabIndex = -1; form.style.outline = 'none';
@@ -5641,13 +5693,14 @@ function wischDialog(){
   addEventListener('blur', blur);
   // `close` kommt verspätet: das des Import-Fensters trifft erst hier ein, wenn
   // dieses schon offen ist. Nur das eigene zählt.
-  const zu = () => {
+  const schluss = () => {
     if ($dlg.open && form.isConnected) return;
-    $dlg.removeEventListener('close', zu);
+    $dlg.removeEventListener('close', schluss);
+    removeEventListener('message', lauscher);
     document.removeEventListener('keydown', taste); removeEventListener('blur', blur);
     if (form.isConnected) $dlg.innerHTML = '';                     // sonst spielt das Video weiter
   };
-  $dlg.addEventListener('close', zu);
+  $dlg.addEventListener('close', schluss);
 
   auslegen();
   form.focus({ preventScroll: true });
