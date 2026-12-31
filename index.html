@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mixbrain</title>
 <meta name="description" content="Jakobs DJ-Brain: Songs, Übergänge, Sets.">
-<link rel="manifest" href="manifest.webmanifest?v=20261231-145925">
+<link rel="manifest" href="manifest.webmanifest?v=20261231-152305">
 <meta name="theme-color" content="#1d1d1f">
 <!-- Ohne diese startet iOS die Seite vom Home-Bildschirm in Safari mit
      Adressleiste statt im Vollbild.
@@ -21,8 +21,8 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <!-- Der Datenspeicher muss stehen, bevor die Seite unten boot() ruft. -->
-<script src="konfig.js?v=20261231-145925"></script>
-<script src="speicher-supabase.js?v=20261231-145925"></script>
+<script src="konfig.js?v=20261231-152305"></script>
+<script src="speicher-supabase.js?v=20261231-152305"></script>
 </head>
 <body>
 <style>
@@ -867,11 +867,16 @@ const fmtBpm = v => (Math.round(v * 10) / 10).toString().replace('.', ',');
    ========================================================= */
 const S = { songs: new Map(), trans: new Map(), playlists: new Map(), sets: new Map(), kandidaten: new Map() };
 let DB = null, MODE = 'loading';
+/* Importe warten, bis Songs und Übergänge da sind. Der Knopf antwortet beim
+   Öffnen schneller als die Datenbank; sein Paket traf dann auf eine leere Liste,
+   kein Lied wurde wiedererkannt und alles ein zweites Mal angelegt. */
+let datenGeladen = false, datenFertig;
+const datenDa = new Promise(ok => { datenFertig = () => { datenGeladen = true; ok(); }; });
 const LS_KEY = 'mixbrain-v1';
 
 /* Stand dieser Seite. Setzt `stempeln.sh` beim Veröffentlichen; 'dev' heißt
    ungestempelt und schaltet die Selbstaktualisierung ab. */
-const SEITE = '20261231-145925';
+const SEITE = '20261231-152305';
 
 function loadLocal(){
   try {
@@ -951,7 +956,7 @@ async function boot(){
     const onErr = e => { toast(e && e.code === 'revoked' ? 'Zugriff auf die Map wurde beendet.' : 'Live-Sync unterbrochen – lade die Seite neu.'); };
     db.collection(COL.songs).onSnapshot(snap => {
       S.songs = new Map(snap.docs.map(d => [d.id, {id:d.id, ...d.data()}])); gotS = true;
-      if (gotT){ changed(); window.__mbInboxRun && setTimeout(window.__mbInboxRun, 500); }
+      if (gotT){ datenFertig(); changed(); window.__mbInboxRun && setTimeout(window.__mbInboxRun, 500); }
     }, onErr);
     // Posteingang: Pakete vom Rekordbox-Abgleich automatisch verarbeiten
     const inboxQueue = []; let inboxBusy = false;
@@ -1006,7 +1011,7 @@ async function boot(){
     }, () => {});
     db.collection(COL.trans).onSnapshot(snap => {
       S.trans = new Map(snap.docs.map(d => [d.id, {id:d.id, ...d.data()}])); gotT = true;
-      if (gotS){ changed(); window.__mbInboxRun && setTimeout(window.__mbInboxRun, 500); }
+      if (gotS){ datenFertig(); changed(); window.__mbInboxRun && setTimeout(window.__mbInboxRun, 500); }
       uebeAufSitzt();
     }, onErr);
     // Erst wenn alle Sammlungen da sind; die Funktion prüft das selbst.
@@ -1023,7 +1028,7 @@ async function boot(){
       if (v && v !== SEITE) neueVersion();
     }, () => {});
   } else {
-    MODE = 'local'; umg.speicher = 'lokal'; loadLocal();
+    MODE = 'local'; umg.speicher = 'lokal'; loadLocal(); datenFertig();
     try { S.sets = new Map(JSON.parse(localStorage.getItem('mixbrain-sets') || '[]').map(x => [x.id, x])); } catch {}
     changed();
   }
@@ -1307,7 +1312,9 @@ async function uebeAufSitzt(){
    beim Durchwischen entstanden sind. Nachgeschlagen bei Deezer und Apple Music.
    Jede Zeile gilt nur, wenn Titel und Interpret noch genau so dastehen – was
    inzwischen von Hand geändert wurde, bleibt. Vorher landet alles, was angefasst
-   wird, im Haken meta/korrektur-20261231, damit es sich zurückdrehen lässt.
+   wird, im Haken meta/korrektur-20261231b, damit es sich zurückdrehen lässt.
+   Der zweite Lauf (b) holt „Call It What You Like“ nach, das beim Öffnen doppelt
+   angelegt wurde. Die Sicherung des ersten liegt in meta/korrektur-20261231.
    Sets und Playlists müssen geladen sein: beim Zusammenlegen ziehen sie mit um. */
 const KORREKTUR = [
   // [ [Titel, Interpret] …, was am Ende dastehen soll ]
@@ -1328,7 +1335,7 @@ async function korrigiereUebernommene(){
   if (!S.songs.size || !S.trans.size || !S.sets.size || !S.playlists.size) return;
   korrekturLief = true;
   try {
-    const haken = DB.collection('meta').doc('korrektur-20261231');
+    const haken = DB.collection('meta').doc('korrektur-20261231b');
     const h = await haken.get(), alt = h && h.exists ? h.data() : null;
     if (alt && alt.fertig) return;
     const faelle = KORREKTUR.map(k => ({ ...k, songs: [...S.songs.values()].filter(s =>
@@ -1417,6 +1424,7 @@ function zeigeAbgleich(){
    --------------------------------------------------------- */
 let paareStand = '';
 async function paareMelden(){
+  if (!datenGeladen) return;            // sonst hält der Knopf das Netz für leer
   const knapp = s => s ? { title: s.title || '', artist: s.artist || '', rbId: s.rbId || '' } : null;
   const paare = [];
   for (const t of validTrans()){
@@ -2906,6 +2914,7 @@ const rbMuell = t => /^demo track\s*\d*$/i.test(String(t.title || '').trim())
 
 /* Rekordbox-Bibliothek: echte BPM/Tonart in Mixbrain übernehmen */
 async function importRbLibrary(tracks, createMissing, onProg){
+  await datenDa;
   const songs = [...S.songs.values()];
   // Die Anlegen-Aufträge laufen erst am Ende los, `songs` kennt sie also noch
   // nicht. Ohne diese Liste legt ein Paket, in dem derselbe Track zweimal
@@ -3140,6 +3149,7 @@ async function importSpotifySongs(rows, liste){
 
 /* Einträge aus dem Rekordbox-Menüleisten-Knopf übernehmen */
 async function importKnopf(entries){
+  await datenDa;
   const done = new Set([...S.trans.values()].map(t => t.rbEntry).filter(Boolean));
   let nSongs = 0, nTrans = 0;
   const findOrCreate = async t => {
@@ -5770,6 +5780,7 @@ function wischDialog(){
    sind – auch die übersprungenen: was schon im Brain steht, muss nicht noch
    einmal vorgeschlagen werden. */
 async function importKandidaten(liste){
+  await datenDa;
   let neu = 0; const ids = [];
   const idx = liedIndex();
   for (const k of liste){

@@ -20,6 +20,7 @@ const umfeld = {
   saveLocal: () => {}, changed: () => {}, MODE: 'local',
   nameKey: s => String((s.title || '') + '|' + (s.artist || '')).toLowerCase().replace(/[^a-z0-9|]/g, ''),
   toCamelot: k => k || '',
+  datenDa: Promise.resolve(),   // in der Seite: Songs und Übergänge sind geladen
 };
 const mod = new Function(...Object.keys(umfeld),
   src + '\nreturn { importRbLibrary };')(...Object.values(umfeld));
