@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mixbrain</title>
 <meta name="description" content="Jakobs DJ-Brain: Songs, Übergänge, Sets.">
-<link rel="manifest" href="manifest.webmanifest?v=20261231-141740">
+<link rel="manifest" href="manifest.webmanifest?v=20261231-145925">
 <meta name="theme-color" content="#1d1d1f">
 <!-- Ohne diese startet iOS die Seite vom Home-Bildschirm in Safari mit
      Adressleiste statt im Vollbild.
@@ -21,8 +21,8 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <!-- Der Datenspeicher muss stehen, bevor die Seite unten boot() ruft. -->
-<script src="konfig.js?v=20261231-141740"></script>
-<script src="speicher-supabase.js?v=20261231-141740"></script>
+<script src="konfig.js?v=20261231-145925"></script>
+<script src="speicher-supabase.js?v=20261231-145925"></script>
 </head>
 <body>
 <style>
@@ -871,7 +871,7 @@ const LS_KEY = 'mixbrain-v1';
 
 /* Stand dieser Seite. Setzt `stempeln.sh` beim Veröffentlichen; 'dev' heißt
    ungestempelt und schaltet die Selbstaktualisierung ab. */
-const SEITE = '20261231-141740';
+const SEITE = '20261231-145925';
 
 function loadLocal(){
   try {
@@ -1009,6 +1009,8 @@ async function boot(){
       if (gotS){ changed(); window.__mbInboxRun && setTimeout(window.__mbInboxRun, 500); }
       uebeAufSitzt();
     }, onErr);
+    // Erst wenn alle Sammlungen da sind; die Funktion prüft das selbst.
+    [8000, 20000, 60000].forEach(ms => setTimeout(korrigiereUebernommene, ms));
     // Eine Meldung für beides: ob der Knopf läuft, und ob es die Seite
     // inzwischen in neuer Fassung gibt. Die holt sie sich dann selbst.
     db.collection('meta').onSnapshot(snap => {
@@ -1299,6 +1301,64 @@ async function uebeAufSitzt(){
     await withRetry(() => haken.set({ stand: Date.now(), ids, fertig: true }));
     if (alle.length){ changed(); toast(`${alle.length} Übergänge stehen jetzt auf „Sitzt"`); }
   } catch (e){ console.warn('Umstellen auf Sitzt ging nicht', e); sitztLief = false; }
+}
+
+/* Einmalig (31.12.2026, Jakobs Wunsch): Interpreten und Doppel berichtigen, die
+   beim Durchwischen entstanden sind. Nachgeschlagen bei Deezer und Apple Music.
+   Jede Zeile gilt nur, wenn Titel und Interpret noch genau so dastehen – was
+   inzwischen von Hand geändert wurde, bleibt. Vorher landet alles, was angefasst
+   wird, im Haken meta/korrektur-20261231, damit es sich zurückdrehen lässt.
+   Sets und Playlists müssen geladen sein: beim Zusammenlegen ziehen sie mit um. */
+const KORREKTUR = [
+  // [ [Titel, Interpret] …, was am Ende dastehen soll ]
+  { aus: [['Pile', ''], ['Pilé', 'Mauvais Djo']], soll: { title: 'Pilé', artist: 'Mauvais Djo' } },
+  { aus: [['Businessman', '']], soll: { artist: 'La Mano 1.9' } },
+  { aus: [['Victory Lap', 'Fred again..'], ['Victory Lap', 'Fred again.., Skepta, PlaqueBoyMax']],
+    soll: { artist: 'Fred again.., Skepta, PlaqueBoyMax' } },
+  { aus: [["Can't Hold Us (feat. Ray Dalton)", 'Macklemore'],
+          ["Can't Hold Us (feat. Ray Dalton)", 'Macklemore, Ryan Lewis, Macklemore & Ryan Lewis']],
+    soll: { artist: 'Macklemore & Ryan Lewis' } },
+  { aus: [['Fake ID', 'Riton']], soll: { artist: 'Riton & Kah-Lo' } },
+  { aus: [['Y Que Fue', '']], soll: { artist: 'Don Miguelo' } },
+  { aus: [['Call It What You Like', 'Robbie Doherty']], soll: {} }       // nur, falls es doppelt dasteht
+];
+let korrekturLief = false;
+async function korrigiereUebernommene(){
+  if (korrekturLief || MODE !== 'db' || !DB) return;
+  if (!S.songs.size || !S.trans.size || !S.sets.size || !S.playlists.size) return;
+  korrekturLief = true;
+  try {
+    const haken = DB.collection('meta').doc('korrektur-20261231');
+    const h = await haken.get(), alt = h && h.exists ? h.data() : null;
+    if (alt && alt.fertig) return;
+    const faelle = KORREKTUR.map(k => ({ ...k, songs: [...S.songs.values()].filter(s =>
+      k.aus.some(([t, a]) => (s.title || '').trim() === t && (s.artist || '').trim() === a)) })).filter(k => k.songs.length);
+    let sicherung = alt;
+    if (!sicherung){
+      const ids = new Set(faelle.flatMap(k => k.songs.map(s => s.id)));
+      const enthaelt = x => Array.isArray(x.songs) && x.songs.some(i => ids.has(i));
+      sicherung = { stand: Date.now(), fertig: false,
+        songs: faelle.flatMap(k => k.songs),
+        trans: [...S.trans.values()].filter(t => ids.has(t.from) || ids.has(t.to)),
+        sets: [...S.sets.values()].filter(enthaelt), playlists: [...S.playlists.values()].filter(enthaelt) };
+      await withRetry(() => haken.set(sicherung));
+    }
+    let doppelt = 0, namen = 0;
+    for (const k of faelle){
+      const bleibt = besterSong(k.songs).id;
+      if (k.songs.length > 1) doppelt += (await legeDoppelZusammen([{ songs: k.songs }])).entfernt;
+      const s = S.songs.get(bleibt); if (!s) continue;
+      const neu = { ...s, ...k.soll };
+      if (neu.title === s.title && neu.artist === s.artist) continue;
+      // Wonach Rekordbox weiter sucht, bleibt der alte Name.
+      if (s.rbId && neu.title !== s.title && !neu.rbTitel) neu.rbTitel = s.title;
+      const { id, ...daten } = neu;
+      await put('songs', id, daten); namen++;
+    }
+    await withRetry(() => haken.set({ ...sicherung, fertig: true, doppelt, namen }));
+    changed();
+    if (doppelt || namen) toast(`Aufgeräumt: ${doppelt} Doppel zusammengelegt, ${namen} Namen berichtigt`);
+  } catch (e){ console.warn('Korrektur ging nicht', e); korrekturLief = false; }
 }
 
 const abgl = { laeuft: false, zuletzt: 0 };
